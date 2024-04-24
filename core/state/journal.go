@@ -99,6 +99,14 @@ type (
 		prevAccountOrigin      []byte
 		prevStorageOrigin      map[common.Hash][]byte
 	}
+
+	// createContractChange represents an account becoming a contract-account.
+	// This event happens prior to executing initcode. The journal-event simply
+	// manages the created-flag, in order to allow same-tx destruction.
+	createContractChange struct {
+		account common.Address
+	}
+
 	selfDestructChange struct {
 		account     *common.Address
 		prev        bool // whether account had already self-destructed
@@ -181,6 +189,14 @@ func (ch resetObjectChange) revert(s *StateDB) {
 
 func (ch resetObjectChange) dirtied() *common.Address {
 	return ch.account
+}
+
+func (ch createContractChange) revert(s *StateDB) {
+	s.getStateObject(ch.account).newContract = false
+}
+
+func (ch createContractChange) dirtied() *common.Address {
+	return nil
 }
 
 func (ch selfDestructChange) revert(s *StateDB) {

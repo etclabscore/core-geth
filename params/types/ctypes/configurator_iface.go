@@ -274,6 +274,17 @@ type ProtocolSpecifier interface {
 	GetEIP4788Transition() *uint64
 	SetEIP4788Transition(n *uint64) error
 
+	// Prague:
+
+	// GetEIP7702TransitionTime implements EIP7702 - Set Code for EOAs - https://eips.ethereum.org/EIPS/eip-7702
+	GetEIP7702TransitionTime() *uint64
+	SetEIP7702TransitionTime(n *uint64) error
+
+	// Prague expressed as block activation numbers:
+
+	GetEIP7702Transition() *uint64
+	SetEIP7702Transition(n *uint64) error
+
 	// Verkle Trie
 
 	GetVerkleTransitionTime() *uint64

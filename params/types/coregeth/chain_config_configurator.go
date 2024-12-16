@@ -777,6 +777,28 @@ func (c *CoreGethChainConfig) SetEIP4788Transition(n *uint64) error {
 	return nil
 }
 
+// Prague
+// GetEIP7702TransitionTime EIP7702: Set Code for EOAs
+func (c *CoreGethChainConfig) GetEIP7702TransitionTime() *uint64 {
+	return c.EIP7702FTime
+}
+
+func (c *CoreGethChainConfig) SetEIP7702TransitionTime(n *uint64) error {
+	c.EIP7702FTime = n
+	return nil
+}
+
+// Prague by block
+// GetEIP7702Transition EIP7702: Set Code for EOAs
+func (c *CoreGethChainConfig) GetEIP7702Transition() *uint64 {
+	return bigNewU64(c.EIP7702FBlock)
+}
+
+func (c *CoreGethChainConfig) SetEIP7702Transition(n *uint64) error {
+	c.EIP7702FBlock = setBig(c.EIP7702FBlock, n)
+	return nil
+}
+
 func (c *CoreGethChainConfig) GetMergeVirtualTransition() *uint64 {
 	return bigNewU64(c.MergeNetsplitVBlock)
 }

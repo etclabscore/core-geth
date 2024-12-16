@@ -347,6 +347,9 @@ func getRevision(env *EVM) evmc.Revision {
 	// about chain config, where I'm choosing to prioritize "indicative" features
 	// as identifiers for Fork-Feature-Groups. Note that this is very different
 	// than using Feature-complete sets to assert "did Forkage."
+	case conf.IsEnabledByTime(conf.GetEIP7702TransitionTime, &env.Context.Time) || conf.IsEnabled(conf.GetEIP7702Transition, n):
+		// The EIP-7702 call gas and delegation handling live in the Go jump table.
+		panic("EIP-7702 is unsupported by EVMCv7")
 	case conf.IsEnabled(conf.GetEIP2565Transition, n):
 		panic("berlin is unsupported by EVMCv7")
 	case conf.IsEnabled(conf.GetEIP1884Transition, n):

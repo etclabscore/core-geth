@@ -261,6 +261,24 @@ func (g *Genesis) SetEIP4788Transition(n *uint64) error {
 	return g.Config.SetEIP4788Transition(n)
 }
 
+// Prague
+func (g *Genesis) GetEIP7702TransitionTime() *uint64 {
+	return g.Config.GetEIP7702TransitionTime()
+}
+
+func (g *Genesis) SetEIP7702TransitionTime(n *uint64) error {
+	return g.Config.SetEIP7702TransitionTime(n)
+}
+
+// Prague by block number
+func (g *Genesis) GetEIP7702Transition() *uint64 {
+	return g.Config.GetEIP7702Transition()
+}
+
+func (g *Genesis) SetEIP7702Transition(n *uint64) error {
+	return g.Config.SetEIP7702Transition(n)
+}
+
 // Verkle Trie
 func (g *Genesis) GetVerkleTransitionTime() *uint64 {
 	return g.Config.GetVerkleTransitionTime()

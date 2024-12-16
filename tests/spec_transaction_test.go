@@ -83,7 +83,7 @@ func validateTx(txbytes []byte, forkName string) (sender common.Address, hash co
 	}
 	opts := &txpool.ValidationOptions{
 		Config:  config,
-		Accept:  1<<types.LegacyTxType | 1<<types.AccessListTxType | 1<<types.DynamicFeeTxType,
+		Accept:  1<<types.LegacyTxType | 1<<types.AccessListTxType | 1<<types.DynamicFeeTxType | 1<<types.SetCodeTxType,
 		MaxSize: math.MaxUint64,
 		MinTip:  new(big.Int),
 	}
@@ -92,7 +92,7 @@ func validateTx(txbytes []byte, forkName string) (sender common.Address, hash co
 	}
 	// The pool assumes Homestead rules for the intrinsic gas, so the gas of the
 	// fork under test is computed here, as the state transition does.
-	gas, err = core.IntrinsicGas(tx.Data(), tx.AccessList(), tx.To() == nil, eip2f, eip2028f, eip3860f)
+	gas, err = core.IntrinsicGas(tx.Data(), tx.AccessList(), tx.AuthList(), tx.To() == nil, eip2f, eip2028f, eip3860f)
 	if err != nil {
 		return sender, hash, gas, err
 	}

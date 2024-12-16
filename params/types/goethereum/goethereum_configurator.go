@@ -766,6 +766,33 @@ func (c *ChainConfig) SetEIP4788Transition(n *uint64) error {
 	return ctypes.ErrUnsupportedConfigNoop
 }
 
+// GetEIP7702TransitionTime EIP7702: Set Code for EOAs
+// PragueTime is not mapped: it activates the whole of Prague upstream, and
+// core-geth only implements EIP-7702 from it.
+func (c *ChainConfig) GetEIP7702TransitionTime() *uint64 {
+	return nil
+}
+
+func (c *ChainConfig) SetEIP7702TransitionTime(n *uint64) error {
+	if n != nil {
+		return ctypes.ErrUnsupportedConfigFatal
+	}
+	return nil
+}
+
+// Prague by block number
+func (c *ChainConfig) GetEIP7702Transition() *uint64 {
+	return nil
+}
+
+// SetEIP7702Transition refuses a block number: there is no field to keep it in.
+func (c *ChainConfig) SetEIP7702Transition(n *uint64) error {
+	if n != nil {
+		return ctypes.ErrUnsupportedConfigFatal
+	}
+	return ctypes.ErrUnsupportedConfigNoop
+}
+
 func (c *ChainConfig) GetMergeVirtualTransition() *uint64 {
 	return bigNewU64(c.MergeNetsplitBlock)
 }

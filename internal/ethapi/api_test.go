@@ -51,6 +51,8 @@ import (
 	"github.com/ethereum/go-ethereum/event"
 	"github.com/ethereum/go-ethereum/internal/blocktest"
 	"github.com/ethereum/go-ethereum/params"
+	"github.com/ethereum/go-ethereum/params/confp"
+	"github.com/ethereum/go-ethereum/params/types/coregeth"
 	"github.com/ethereum/go-ethereum/params/types/ctypes"
 	"github.com/ethereum/go-ethereum/params/types/genesisT"
 	"github.com/ethereum/go-ethereum/params/types/goethereum"
@@ -629,14 +631,22 @@ func (b testBackend) ServiceFilter(ctx context.Context, session *bloombits.Match
 
 func TestEstimateGas(t *testing.T) {
 	t.Parallel()
+	// Enable EIP-7702 for the delegated account cases. The go-ethereum format
+	// cannot hold EIP-7702, so use the core-geth format.
+	config := coregeth.CoreGethChainConfig{}
+	if err := confp.Crush(&config, params.TestChainConfig, true); err != nil {
+		t.Fatal(err)
+	}
+	config.EIP7702FTime = new(uint64)
 	// Initialize test accounts
 	var (
-		accounts = newAccounts(2)
+		accounts = newAccounts(4)
 		genesis  = &genesisT.Genesis{
-			Config: params.TestChainConfig,
+			Config: &config,
 			Alloc: genesisT.GenesisAlloc{
 				accounts[0].addr: {Balance: big.NewInt(vars.Ether)},
 				accounts[1].addr: {Balance: big.NewInt(vars.Ether)},
+				accounts[2].addr: {Balance: big.NewInt(vars.Ether), Code: append(types.DelegationPrefix, accounts[3].addr.Bytes()...)},
 			},
 		}
 		genBlocks      = 10
@@ -760,6 +770,26 @@ func TestEstimateGas(t *testing.T) {
 				Value:      (*hexutil.Big)(big.NewInt(1)),
 				BlobHashes: []common.Hash{common.Hash{0x01, 0x22}},
 				BlobFeeCap: (*hexutil.Big)(big.NewInt(1)),
+			},
+			want: 21000,
+		},
+		// Should be able to send to an EIP-7702 delegated account.
+		{
+			blockNumber: rpc.LatestBlockNumber,
+			call: TransactionArgs{
+				From:  &accounts[0].addr,
+				To:    &accounts[2].addr,
+				Value: (*hexutil.Big)(big.NewInt(1)),
+			},
+			want: 21000,
+		},
+		// Should be able to send as EIP-7702 delegated account.
+		{
+			blockNumber: rpc.LatestBlockNumber,
+			call: TransactionArgs{
+				From:  &accounts[2].addr,
+				To:    &accounts[1].addr,
+				Value: (*hexutil.Big)(big.NewInt(1)),
 			},
 			want: 21000,
 		},

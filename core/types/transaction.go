@@ -450,7 +450,7 @@ func (tx *Transaction) WithoutBlobTxSidecar() *Transaction {
 }
 
 // AuthList returns the authorizations list of the transaction.
-func (tx *Transaction) AuthList() []Authorization {
+func (tx *Transaction) AuthList() []SetCodeAuthorization {
 	setcodetx, ok := tx.inner.(*SetCodeTx)
 	if !ok {
 		return nil

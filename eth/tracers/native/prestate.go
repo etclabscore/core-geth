@@ -24,6 +24,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/core/vm"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/eth/tracers"
@@ -98,6 +99,9 @@ func (t *prestateTracer) CaptureStart(env *vm.EVM, from common.Address, to commo
 	t.lookupAccount(from)
 	t.lookupAccount(to)
 	t.lookupAccount(env.Context.Coinbase)
+	if !create {
+		t.lookupDelegation(to)
+	}
 
 	// The recipient balance includes the value transferred.
 	toBal := new(big.Int).Sub(t.pre[to].Balance, value)
@@ -158,6 +162,7 @@ func (t *prestateTracer) CaptureState(pc uint64, op vm.OpCode, gas, cost uint64,
 	case stackLen >= 5 && (op == vm.DELEGATECALL || op == vm.CALL || op == vm.STATICCALL || op == vm.CALLCODE):
 		addr := common.Address(stackData[stackLen-2].Bytes20())
 		t.lookupAccount(addr)
+		t.lookupDelegation(addr)
 	case op == vm.CREATE:
 		nonce := t.env.StateDB.GetNonce(caller)
 		addr := crypto.CreateAddress(caller, nonce)
@@ -283,6 +288,18 @@ func (t *prestateTracer) lookupAccount(addr common.Address) {
 		Nonce:   t.env.StateDB.GetNonce(addr),
 		Code:    t.env.StateDB.GetCode(addr),
 		Storage: make(map[common.Hash]common.Hash),
+	}
+}
+
+// lookupDelegation fetches the account an EIP-7702 delegation designator at
+// addr points to, if 7702 is active.
+func (t *prestateTracer) lookupDelegation(addr common.Address) {
+	conf := t.env.ChainConfig()
+	if !(conf.IsEnabledByTime(conf.GetEIP7702TransitionTime, &t.env.Context.Time) || conf.IsEnabled(conf.GetEIP7702Transition, t.env.Context.BlockNumber)) {
+		return
+	}
+	if target, ok := types.ParseDelegation(t.env.StateDB.GetCode(addr)); ok {
+		t.lookupAccount(target)
 	}
 }
 

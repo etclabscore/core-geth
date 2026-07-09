@@ -649,6 +649,13 @@ var Forks = map[string]ctypes.ChainConfigurator{
 	},
 }
 
+func init() {
+	// Execution-spec-tests fixtures use the historical upgrade names for
+	// the EIP150 and EIP158 rulesets.
+	Forks["TangerineWhistle"] = Forks["EIP150"]
+	Forks["SpuriousDragon"] = Forks["EIP158"]
+}
+
 // AvailableForks returns the set of defined fork names
 func AvailableForks() []string {
 	var availableForks []string

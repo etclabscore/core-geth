@@ -761,7 +761,9 @@ func TestEstimateGas(t *testing.T) {
 			expectErr: nil,
 			want:      67595,
 		},
-		// Blobs should have no effect on gas estimate
+		// Blobs should have no effect on gas estimate.
+		// core-geth: this config has no EIP-4844, so preCheck rejects
+		// the blob hashes (#35588).
 		{
 			blockNumber: rpc.LatestBlockNumber,
 			call: TransactionArgs{
@@ -771,7 +773,7 @@ func TestEstimateGas(t *testing.T) {
 				BlobHashes: []common.Hash{common.Hash{0x01, 0x22}},
 				BlobFeeCap: (*hexutil.Big)(big.NewInt(1)),
 			},
-			want: 21000,
+			expectErr: core.ErrTxTypeNotSupported,
 		},
 		// Should be able to send to an EIP-7702 delegated account.
 		{

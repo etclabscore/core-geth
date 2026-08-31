@@ -13,7 +13,6 @@ import (
 	"github.com/ethereum/go-ethereum/consensus/ethash"
 	"github.com/ethereum/go-ethereum/core"
 	"github.com/ethereum/go-ethereum/core/types"
-	"github.com/ethereum/go-ethereum/core/vm"
 	"github.com/ethereum/go-ethereum/params"
 	"github.com/ethereum/go-ethereum/params/types/genesisT"
 	"github.com/ethereum/go-ethereum/params/vars"
@@ -174,7 +173,9 @@ func TestCall_CG(t *testing.T) {
 				Input:      &hexutil.Bytes{0x00},
 				BlobHashes: []common.Hash{},
 			},
-			expectErr: core.ErrBlobTxCreate,
+			// core-geth: TestChainConfig has no EIP-4844, so preCheck rejects
+			// the blob hashes before the create check (#35588).
+			expectErr: core.ErrTxTypeNotSupported,
 		},
 		// BLOBHASH opcode
 		{
@@ -192,9 +193,9 @@ func TestCall_CG(t *testing.T) {
 			},
 			// core-geth: The test config here is TestChainConfig, which has does not configure forks beyond
 			// the Merge (MergedTestChainConfig does, though).
-			// So BLOBHASH does not exist because it is a post-Merge opcode (EIP-4844/Cancun).
+			// So EIP-4844 is off and preCheck rejects the blob hashes (#35588).
 			// want: "0x0122000000000000000000000000000000000000000000000000000000000000",
-			expectErr: vm.NewErrInvalidOpCode(vm.BLOBHASH),
+			expectErr: core.ErrTxTypeNotSupported,
 		},
 	}
 	for i, tc := range testSuite {

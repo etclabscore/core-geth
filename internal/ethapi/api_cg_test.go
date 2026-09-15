@@ -177,9 +177,7 @@ func TestCall_CG(t *testing.T) {
 				Input:      &hexutil.Bytes{0x00},
 				BlobHashes: []common.Hash{},
 			},
-			// core-geth: TestChainConfig has no EIP-4844, so preCheck rejects
-			// the blob hashes before the create check (#35588).
-			expectErr: core.ErrTxTypeNotSupported,
+			expectErr: core.ErrBlobTxCreate,
 		},
 		// BLOBHASH opcode
 		{

@@ -141,6 +141,11 @@ func (args *TransactionArgs) setDefaults(ctx context.Context, b Backend, skipGas
 			return errors.New(`authorizationList provided for contract creation, but "to" field is missing`)
 		}
 	}
+	for i, auth := range args.AuthorizationList {
+		if auth.V > 1 {
+			return fmt.Errorf("authorization %d: %w", i, types.ErrInvalidYParity)
+		}
+	}
 
 	if args.Gas == nil {
 		if skipGasEstimation { // Skip gas usage estimation if a precise gas limit is not critical, e.g., in non-transaction calls.

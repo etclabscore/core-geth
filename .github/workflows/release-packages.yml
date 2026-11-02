@@ -20,13 +20,13 @@ jobs:
         - os: macos-latest
           BUILD_OS_NAME: osx
 
-        - os: ubuntu-20.04
+        - os: ubuntu-22.04
           BUILD_OS_NAME: linux
 
-        - os: ubuntu-20.04
+        - os: ubuntu-22.04
           BUILD_OS_NAME: arm
 
-        - os: windows-latest
+        - os: windows-2022
           BUILD_OS_NAME: win64
 
     steps:
@@ -38,7 +38,7 @@ jobs:
         id: go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.21'
+          go-version: '1.25'
 
       - name: Cache lookup (Linux/ARM)
         uses: actions/cache@v3

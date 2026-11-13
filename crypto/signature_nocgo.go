@@ -43,6 +43,11 @@ func sigToPub(hash, sig []byte) (*btcec.PublicKey, error) {
 	if len(sig) != SignatureLength {
 		return nil, errors.New("invalid signature")
 	}
+	// Reject recovery ids above 3, which the compact format below would
+	// otherwise accept as compressed-key variants.
+	if sig[RecoveryIDOffset] >= 4 {
+		return nil, errors.New("invalid signature recovery id")
+	}
 	// Convert to btcec input format with 'recovery id' v at the beginning.
 	btcsig := make([]byte, SignatureLength)
 	btcsig[0] = sig[RecoveryIDOffset] + 27

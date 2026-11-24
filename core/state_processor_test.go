@@ -18,6 +18,7 @@ package core
 
 import (
 	"crypto/ecdsa"
+	"errors"
 	"math/big"
 	"testing"
 
@@ -461,6 +462,44 @@ func TestStateProcessorErrors(t *testing.T) {
 			if have, want := err.Error(), tt.want; have != want {
 				t.Errorf("test %d:\nhave \"%v\"\nwant \"%v\"\n", i, have, want)
 			}
+		}
+	}
+	// ErrSenderNoEOA before Prague, for a sender with an EIP-7702 delegation designator
+	{
+		cancunConfig := *config
+		cancunConfig.EIP7702FTime = nil
+
+		var (
+			db    = rawdb.NewMemoryDatabase()
+			gspec = &genesisT.Genesis{
+				Config: &cancunConfig,
+				Alloc: genesisT.GenesisAlloc{
+					common.HexToAddress("0x71562b71999873DB5b286dF957af199Ec94617F7"): genesisT.GenesisAccount{
+						Balance: big.NewInt(1000000000000000000), // 1 ether
+						Nonce:   0,
+						Code:    types.AddressToDelegation(common.HexToAddress("0xaaaa")),
+					},
+				},
+			}
+			genesis       = MustCommitGenesis(db, triedb.NewDatabase(db, nil), gspec)
+			blockchain, _ = NewBlockChain(db, nil, gspec, nil, beacon.New(ethash.NewFaker()), vm.Config{}, nil, nil)
+			cancunSigner  = types.LatestSigner(&cancunConfig)
+		)
+		defer blockchain.Stop()
+
+		tx, _ := types.SignTx(types.NewTx(&types.DynamicFeeTx{
+			ChainID:   cancunConfig.ChainID,
+			Nonce:     0,
+			GasTipCap: big.NewInt(0),
+			GasFeeCap: big.NewInt(875000000),
+			Gas:       vars.TxGas,
+			To:        &common.Address{},
+			Value:     big.NewInt(0),
+		}), cancunSigner, key1)
+		block := GenerateBadBlock(genesis, beacon.New(ethash.NewFaker()), types.Transactions{tx}, gspec.Config)
+		_, err := blockchain.InsertChain(types.Blocks{block})
+		if !errors.Is(err, ErrSenderNoEOA) {
+			t.Fatalf("block import error mismatch: have %v, want %v", err, ErrSenderNoEOA)
 		}
 	}
 }

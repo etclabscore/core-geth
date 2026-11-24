@@ -294,8 +294,10 @@ func (st *StateTransition) preCheck() error {
 		}
 		// Make sure the sender is an EOA
 		code := st.state.GetCode(msg.From)
+		// EIP-7702 exempts the delegation designator from EIP-3607, from its activation on.
 		_, delegated := types.ParseDelegation(code)
-		if len(code) > 0 && !delegated {
+		is7702 := st.evm.ChainConfig().IsEnabledByTime(st.evm.ChainConfig().GetEIP7702TransitionTime, &st.evm.Context.Time) || st.evm.ChainConfig().IsEnabled(st.evm.ChainConfig().GetEIP7702Transition, st.evm.Context.BlockNumber)
+		if len(code) > 0 && !(delegated && is7702) {
 			return fmt.Errorf("%w: address %v, len(code): %d", ErrSenderNoEOA, msg.From.Hex(), len(code))
 		}
 	}

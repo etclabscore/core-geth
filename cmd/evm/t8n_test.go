@@ -401,6 +401,14 @@ func TestT9n(t *testing.T) {
 			},
 			expExitCode: t8ntool.ErrorIO,
 		},
+		{ // An empty authorization list
+			base: "./testdata/36",
+			input: t9nInput{
+				inTxs:  "signed_txs.rlp",
+				stFork: "ETC_Wasp",
+			},
+			expOut: "exp.json",
+		},
 	} {
 		args := []string{"t9n"}
 		args = append(args, tc.input.get(tc.base)...)

@@ -179,6 +179,14 @@ func Transaction(ctx *cli.Context) error {
 		if (chainConfig.IsEnabledByTime(chainConfig.GetEIP3860TransitionTime, &zero) || chainConfig.IsEnabled(chainConfig.GetEIP3860Transition, new(big.Int))) && tx.To() == nil && uint64(len(tx.Data())) > vars.MaxInitCodeSize {
 			r.Error = errors.New("max initcode size exceeded")
 		}
+		// Check the set code transaction structure, as preCheck does.
+		if tx.Type() == types.SetCodeTxType {
+			if tx.To() == nil {
+				r.Error = core.ErrSetCodeTxCreate
+			} else if len(tx.SetCodeAuthorizations()) == 0 {
+				r.Error = core.ErrEmptyAuthList
+			}
+		}
 		results = append(results, r)
 	}
 	out, err := json.MarshalIndent(results, "", "  ")

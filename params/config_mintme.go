@@ -92,6 +92,8 @@ var (
 		// Cancun subset
 		EIP1153FBlock: big.NewInt(13_548_000), // Transient storage (TSTORE, TLOAD)
 		EIP6780FBlock: big.NewInt(13_548_000), // SELFDESTRUCT only in same transaction
+		// Osaka subset
+		EIP7939FBlock: big.NewInt(13_548_000), // CLZ opcode
 
 		ECIP1099FBlock: nil, // Etchash
 

@@ -758,6 +758,17 @@ func (c *ChainConfig) SetEIP4788Transition(n *uint64) error {
 	return ctypes.ErrUnsupportedConfigNoop
 }
 
+// Osaka by block number
+
+// GetEIP7939Transition EIP7939: Count leading zeros (CLZ) opcode
+func (c *ChainConfig) GetEIP7939Transition() *uint64 {
+	return nil
+}
+
+func (c *ChainConfig) SetEIP7939Transition(n *uint64) error {
+	return ctypes.ErrUnsupportedConfigNoop
+}
+
 func (c *ChainConfig) GetMergeVirtualTransition() *uint64 {
 	return bigNewU64(c.MergeNetsplitBlock)
 }

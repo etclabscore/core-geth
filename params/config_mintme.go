@@ -74,8 +74,9 @@ var (
 
 		// MintMe EVM upgrade at block 13,548,000 (ETA 2026-12-28 ~08:20 UTC).
 		// Brings MintMe to the EVM of Ethereum Classic mainnet (Magneto, Mystique,
-		// Spiral) and adds transient storage, so contracts built with current
-		// Solidity defaults deploy unchanged. No EIP-1559: fees stay as they are.
+		// Spiral) and adds transient storage and Cancun SELFDESTRUCT semantics, so
+		// contracts built with current Solidity defaults deploy and behave unchanged.
+		// No EIP-1559: fees stay as they are.
 		// Berlin eq, aka Magneto
 		EIP2565FBlock: big.NewInt(13_548_000), // ModExp gas cost
 		EIP2718FBlock: big.NewInt(13_548_000), // Typed transaction envelope
@@ -90,6 +91,7 @@ var (
 		EIP6049FBlock: big.NewInt(13_548_000), // Deprecate SELFDESTRUCT (noop)
 		// Cancun subset
 		EIP1153FBlock: big.NewInt(13_548_000), // Transient storage (TSTORE, TLOAD)
+		EIP6780FBlock: big.NewInt(13_548_000), // SELFDESTRUCT only in same transaction
 
 		ECIP1099FBlock: nil, // Etchash
 

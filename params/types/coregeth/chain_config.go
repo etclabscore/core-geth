@@ -249,6 +249,9 @@ type CoreGethChainConfig struct {
 	EIP6780FBlock *big.Int `json:"eip6780FBlock,omitempty"` // EIP-6780: SELFDESTRUCT only in same transaction https://eips.ethereum.org/EIPS/eip-6780
 	EIP4788FBlock *big.Int `json:"eip4788FBlock,omitempty"` // EIP-4788: Beacon block root in the EVM https://eips.ethereum.org/EIPS/eip-4788
 
+	// Osaka with block activations
+	EIP7939FBlock *big.Int `json:"eip7939FBlock,omitempty"` // EIP-7939: Count leading zeros (CLZ) opcode https://eips.ethereum.org/EIPS/eip-7939
+
 	// Verkle Trie
 	VerkleFTime  *uint64  `json:"verkleFTime,omitempty"`
 	VerkleFBlock *big.Int `json:"verkleFBlock,omitempty"`

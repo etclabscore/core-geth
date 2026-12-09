@@ -238,6 +238,11 @@ func instructionSetForConfig(config ctypes.ChainConfigurator, isPostMerge bool, 
 		enable6780(instructionSet) // EIP-6780 SELFDESTRUCT only in same transaction
 	}
 
+	// Osaka (subset)
+	if config.IsEnabled(config.GetEIP7939Transition, bn) {
+		enable7939(instructionSet) // EIP-7939 (CLZ opcode)
+	}
+
 	return validate(instructionSet)
 }
 

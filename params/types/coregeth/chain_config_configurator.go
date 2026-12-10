@@ -142,11 +142,40 @@ func (c *CoreGethChainConfig) SetMaxCodeSize(n *uint64) error {
 }
 
 func (c *CoreGethChainConfig) GetElasticityMultiplier() uint64 {
-	return internal.GlobalConfigurator().GetElasticityMultiplier()
+	if c.EIP1559ElasticityMultiplier == nil {
+		return internal.GlobalConfigurator().GetElasticityMultiplier()
+	}
+	return *c.EIP1559ElasticityMultiplier
 }
 
 func (c *CoreGethChainConfig) SetElasticityMultiplier(n uint64) error {
-	return internal.GlobalConfigurator().SetElasticityMultiplier(n)
+	if n == 0 || n > vars.MinGasLimit {
+		return ctypes.ErrUnsupportedConfigFatal
+	}
+	// Keep the default as nil, so that it is not written out to JSON.
+	if n == internal.GlobalConfigurator().GetElasticityMultiplier() {
+		c.EIP1559ElasticityMultiplier = nil
+		return nil
+	}
+	c.EIP1559ElasticityMultiplier = &n
+	return nil
+}
+
+func (c *CoreGethChainConfig) GetEIP1559InitialBaseFee() uint64 {
+	if c.EIP1559InitialBaseFee == nil {
+		return internal.GlobalConfigurator().GetEIP1559InitialBaseFee()
+	}
+	return *c.EIP1559InitialBaseFee
+}
+
+func (c *CoreGethChainConfig) SetEIP1559InitialBaseFee(n uint64) error {
+	// Keep the default as nil, so that it is not written out to JSON.
+	if n == internal.GlobalConfigurator().GetEIP1559InitialBaseFee() {
+		c.EIP1559InitialBaseFee = nil
+		return nil
+	}
+	c.EIP1559InitialBaseFee = &n
+	return nil
 }
 
 func (c *CoreGethChainConfig) GetBaseFeeChangeDenominator() uint64 {

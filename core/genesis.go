@@ -86,6 +86,34 @@ func ReadGenesis(db ethdb.Database) (*genesisT.Genesis, error) {
 	return &genesis, nil
 }
 
+// checkFeeMarketConfig rejects an elasticity multiplier outside
+// [1, vars.MinGasLimit], which would make the gas target 0.
+func checkFeeMarketConfig(config ctypes.ChainConfigurator) error {
+	if e := config.GetElasticityMultiplier(); e == 0 || e > vars.MinGasLimit {
+		return fmt.Errorf("invalid chain config: eip1559ElasticityMultiplier %d out of range [1, %d]", e, vars.MinGasLimit)
+	}
+	return nil
+}
+
+// checkGenesisBaseFee rejects a genesis that activates EIP-1559 at block 0
+// and declares a baseFeePerGas other than the eip1559InitialBaseFee its
+// config sets. ECIP-1131 requires a Wasp genesis to carry a base fee of 0.
+// Under the default initial base fee a genesis keeps its own base fee, as in
+// go-ethereum.
+func checkGenesisBaseFee(g *genesisT.Genesis) error {
+	if g.Config == nil || g.BaseFee == nil || !g.Config.IsEnabled(g.Config.GetEIP1559Transition, common.Big0) {
+		return nil
+	}
+	want := g.Config.GetEIP1559InitialBaseFee()
+	if want == vars.InitialBaseFee {
+		return nil
+	}
+	if !g.BaseFee.IsUint64() || g.BaseFee.Uint64() != want {
+		return fmt.Errorf("invalid genesis: baseFeePerGas %v differs from eip1559InitialBaseFee %d", g.BaseFee, want)
+	}
+	return nil
+}
+
 // SetupGenesisBlock wraps SetupGenesisBlockWithOverride, always using a nil value for the override.
 func SetupGenesisBlock(db ethdb.Database, triedb *triedb.Database, genesis *genesisT.Genesis) (ctypes.ChainConfigurator, common.Hash, error) {
 	return SetupGenesisBlockWithOverride(db, triedb, genesis, nil)
@@ -94,6 +122,14 @@ func SetupGenesisBlock(db ethdb.Database, triedb *triedb.Database, genesis *gene
 func SetupGenesisBlockWithOverride(db ethdb.Database, triedb *triedb.Database, genesis *genesisT.Genesis, overrides *ChainOverrides) (ctypes.ChainConfigurator, common.Hash, error) {
 	if genesis != nil && confp.IsEmpty(genesis.Config) {
 		return params.AllEthashProtocolChanges, common.Hash{}, genesisT.ErrGenesisNoConfig
+	}
+	if genesis != nil {
+		if err := checkFeeMarketConfig(genesis.Config); err != nil {
+			return genesis.Config, common.Hash{}, err
+		}
+		if err := checkGenesisBaseFee(genesis); err != nil {
+			return genesis.Config, common.Hash{}, err
+		}
 	}
 
 	applyOverrides := func(config ctypes.ChainConfigurator) {
@@ -171,6 +207,9 @@ func SetupGenesisBlockWithOverride(db ethdb.Database, triedb *triedb.Database, g
 		return newcfg, stored, nil
 	} else {
 		log.Info("Found stored genesis block", "config", storedcfg)
+	}
+	if err := checkFeeMarketConfig(storedcfg); err != nil {
+		return storedcfg, stored, err
 	}
 	storedData, _ := json.Marshal(storedcfg)
 
@@ -485,7 +524,7 @@ func GenesisToBlock(g *genesisT.Genesis, db ethdb.Database) *types.Block {
 		if g.BaseFee != nil {
 			head.BaseFee = g.BaseFee
 		} else {
-			head.BaseFee = new(big.Int).SetUint64(vars.InitialBaseFee)
+			head.BaseFee = new(big.Int).SetUint64(g.Config.GetEIP1559InitialBaseFee())
 		}
 	}
 	var withdrawals []*types.Withdrawal
@@ -535,6 +574,12 @@ func CommitGenesis(g *genesisT.Genesis, db ethdb.Database, triedb *triedb.Databa
 	// Upstream omission:
 	// ethereum/go-ethereum does: config.CheckConfigForkOrder()
 	// core-geth does not.
+	if err := checkFeeMarketConfig(config); err != nil {
+		return nil, err
+	}
+	if err := checkGenesisBaseFee(g); err != nil {
+		return nil, err
+	}
 
 	if config.GetConsensusEngineType().IsClique() && len(block.Extra()) == 0 {
 		return nil, errors.New("can't start clique chain without signers")

@@ -2,10 +2,12 @@ package coregeth
 
 import (
 	"math/big"
+	"strings"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/params/types/ctypes"
+	"github.com/ethereum/go-ethereum/params/vars"
 )
 
 // nolint:unused
@@ -87,5 +89,60 @@ func TestCoreGethChainConfig_ECBP1100Deactivate(t *testing.T) {
 	bigN = new(big.Int).SetUint64(n)
 	if _testConfig.IsEnabled(_testConfig.GetECBP1100Transition, bigN) {
 		t.Errorf("ECBP1100 should be deactivated at block %d", n)
+	}
+}
+
+// TestStringFeeMarket checks that the startup banner prints the EIP-1559 fee
+// market parameters when EIP-1559 is configured, and only then.
+func TestStringFeeMarket(t *testing.T) {
+	zero, one := uint64(0), uint64(1)
+	c := &CoreGethChainConfig{
+		ChainID:                     big.NewInt(61),
+		EIP1559FBlock:               big.NewInt(100),
+		EIP1559ElasticityMultiplier: &one,
+		EIP1559InitialBaseFee:       &zero,
+	}
+	s := c.String()
+	for _, want := range []string{"EIP1559ElasticityMultiplier: 1 ", "EIP1559InitialBaseFee: 0 "} {
+		if !strings.Contains(s, want) {
+			t.Errorf("banner %q does not contain %q", s, want)
+		}
+	}
+	c = &CoreGethChainConfig{EIP1559FBlock: big.NewInt(100)}
+	s = c.String()
+	for _, want := range []string{"EIP1559ElasticityMultiplier: 2 ", "EIP1559InitialBaseFee: 1000000000 "} {
+		if !strings.Contains(s, want) {
+			t.Errorf("default banner %q does not contain %q", s, want)
+		}
+	}
+	c = &CoreGethChainConfig{ChainID: big.NewInt(61)}
+	if s := c.String(); strings.Contains(s, "EIP1559") {
+		t.Errorf("banner without EIP-1559 %q mentions it", s)
+	}
+}
+
+// TestSetElasticityMultiplierRange checks that the setter takes the same
+// range core.SetupGenesisBlock accepts, [1, vars.MinGasLimit].
+func TestSetElasticityMultiplierRange(t *testing.T) {
+	for _, tc := range []struct {
+		n  uint64
+		ok bool
+	}{
+		{0, false},
+		{1, true},
+		{vars.MinGasLimit, true},
+		{vars.MinGasLimit + 1, false},
+	} {
+		c := &CoreGethChainConfig{}
+		err := c.SetElasticityMultiplier(tc.n)
+		if tc.ok && err != nil {
+			t.Errorf("n=%d: unexpected error %v", tc.n, err)
+		}
+		if !tc.ok && !ctypes.IsFatalUnsupportedErr(err) {
+			t.Errorf("n=%d: want fatal error, have %v", tc.n, err)
+		}
+		if tc.ok && c.GetElasticityMultiplier() != tc.n {
+			t.Errorf("n=%d: stored %d", tc.n, c.GetElasticityMultiplier())
+		}
 	}
 }

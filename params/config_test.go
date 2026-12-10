@@ -276,6 +276,70 @@ func TestCheckCompatible(t *testing.T) {
 	}
 }
 
+// TestCheckCompatibleFeeMarketParams checks that the EIP-1559 elasticity
+// multiplier and initial base fee cannot change once EIP-1559 is active, and
+// that the rewind goes back to before the activation block.
+func TestCheckCompatibleFeeMarketParams(t *testing.T) {
+	config := func(elasticity, initialBaseFee uint64) *coregeth.CoreGethChainConfig {
+		return &coregeth.CoreGethChainConfig{
+			Ethash:                      new(ctypes.EthashConfig),
+			EIP1559FBlock:               big.NewInt(5),
+			EIP1559ElasticityMultiplier: uint64P(elasticity),
+			EIP1559InitialBaseFee:       uint64P(initialBaseFee),
+		}
+	}
+	stored := config(1, 0)
+	for _, tt := range []struct {
+		name    string
+		new     *coregeth.CoreGethChainConfig
+		head    int64
+		wantErr bool
+	}{
+		{name: "same values", new: config(1, 0), head: 10},
+		{name: "elasticity before activation", new: config(2, 0), head: 4},
+		{name: "elasticity after activation", new: config(2, 0), head: 10, wantErr: true},
+		{name: "initial base fee at activation", new: config(1, 1_000_000_000), head: 5, wantErr: true},
+		{name: "initial base fee after activation", new: config(1, 1_000_000_000), head: 10, wantErr: true},
+	} {
+		err := confp.Compatible(big.NewInt(tt.head), nil, stored, tt.new)
+		if !tt.wantErr {
+			if err != nil {
+				t.Errorf("%s: want nil, got %v", tt.name, err)
+			}
+			continue
+		}
+		if err == nil {
+			t.Errorf("%s: want error, got nil", tt.name)
+			continue
+		}
+		if err.RewindToBlock != 4 {
+			t.Errorf("%s: rewind block: want 4, got %d", tt.name, err.RewindToBlock)
+		}
+	}
+}
+
+// TestEquivalentFeeMarketParams checks that configs with different EIP-1559
+// fee parameters are not equivalent.
+func TestEquivalentFeeMarketParams(t *testing.T) {
+	config := func(elasticity, initialBaseFee uint64) *coregeth.CoreGethChainConfig {
+		return &coregeth.CoreGethChainConfig{
+			Ethash:                      new(ctypes.EthashConfig),
+			EIP1559FBlock:               big.NewInt(100),
+			EIP1559ElasticityMultiplier: uint64P(elasticity),
+			EIP1559InitialBaseFee:       uint64P(initialBaseFee),
+		}
+	}
+	if err := confp.Equivalent(config(1, 0), config(1, 0)); err != nil {
+		t.Fatalf("same values: want nil, got %v", err)
+	}
+	if err := confp.Equivalent(config(1, 0), config(2, 0)); err == nil {
+		t.Error("different elasticity: want error, got nil")
+	}
+	if err := confp.Equivalent(config(1, 0), config(1, 1_000_000_000)); err == nil {
+		t.Error("different initial base fee: want error, got nil")
+	}
+}
+
 func TestFoundationIsForked(t *testing.T) {
 	c := MainnetChainConfig
 	if !c.IsEnabled(c.GetEthashEIP2384Transition, big.NewInt(9200001)) {

@@ -68,6 +68,14 @@ func (g *Genesis) SetElasticityMultiplier(n uint64) error {
 	return g.Config.SetElasticityMultiplier(n)
 }
 
+func (g *Genesis) GetEIP1559InitialBaseFee() uint64 {
+	return g.Config.GetEIP1559InitialBaseFee()
+}
+
+func (g *Genesis) SetEIP1559InitialBaseFee(n uint64) error {
+	return g.Config.SetEIP1559InitialBaseFee(n)
+}
+
 func (g *Genesis) GetBaseFeeChangeDenominator() uint64 {
 	return g.Config.GetBaseFeeChangeDenominator()
 }

@@ -78,7 +78,24 @@ func (_ GlobalVarsConfigurator) GetElasticityMultiplier() uint64 {
 }
 
 func (_ GlobalVarsConfigurator) SetElasticityMultiplier(n uint64) error {
-	// Noop.
+	// There is nowhere to store another value, so refuse it instead of
+	// dropping it: it is a consensus value.
+	if n != vars.DefaultElasticityMultiplier {
+		return ctypes.ErrUnsupportedConfigFatal
+	}
+	return nil
+}
+
+func (_ GlobalVarsConfigurator) GetEIP1559InitialBaseFee() uint64 {
+	return vars.InitialBaseFee
+}
+
+func (_ GlobalVarsConfigurator) SetEIP1559InitialBaseFee(n uint64) error {
+	// There is nowhere to store another value, so refuse it instead of
+	// dropping it: it is a consensus value.
+	if n != vars.InitialBaseFee {
+		return ctypes.ErrUnsupportedConfigFatal
+	}
 	return nil
 }
 

@@ -262,6 +262,20 @@ func compatible(headBlock *big.Int, headTime *uint64, a, b ctypes.ChainConfigura
 				return newBlockCompatError("mismatching chain ids after EIP155 transition", tai, tbi)
 			}
 		}
+		// The EIP-1559 fee parameters are not transitions, so the loop above does not see
+		// them. Changing them after activation would change the base fee of blocks already
+		// validated with the stored values.
+		if a.IsEnabled(a.GetEIP1559Transition, headBlock) {
+			if a.GetElasticityMultiplier() != b.GetElasticityMultiplier() ||
+				a.GetEIP1559InitialBaseFee() != b.GetEIP1559InitialBaseFee() {
+				var tbi *big.Int
+				if tb := b.GetEIP1559Transition(); tb != nil {
+					tbi = new(big.Int).SetUint64(*tb)
+				}
+				tai := new(big.Int).SetUint64(*a.GetEIP1559Transition())
+				return newBlockCompatError("mismatching EIP-1559 fee parameters after EIP-1559 transition", tai, tbi)
+			}
+		}
 	}
 
 	// Handle forks by time.
@@ -319,6 +333,15 @@ func isUint64PNilOrMaxed(p *uint64) bool {
 func Equivalent(a, b ctypes.ChainConfigurator) error {
 	if a.GetConsensusEngineType() != b.GetConsensusEngineType() {
 		return fmt.Errorf("mismatch consensus engine types, A: %s, B: %s", a.GetConsensusEngineType(), b.GetConsensusEngineType())
+	}
+
+	// The EIP-1559 fee parameters are not transitions, so the fork checks
+	// below do not see them.
+	if a.GetElasticityMultiplier() != b.GetElasticityMultiplier() {
+		return fmt.Errorf("mismatch EIP-1559 elasticity multiplier, A: %d, B: %d", a.GetElasticityMultiplier(), b.GetElasticityMultiplier())
+	}
+	if a.GetEIP1559InitialBaseFee() != b.GetEIP1559InitialBaseFee() {
+		return fmt.Errorf("mismatch EIP-1559 initial base fee, A: %d, B: %d", a.GetEIP1559InitialBaseFee(), b.GetEIP1559InitialBaseFee())
 	}
 
 	// Check forks sameness.

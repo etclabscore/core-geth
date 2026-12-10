@@ -184,7 +184,7 @@ methodsLoop:
 		if !setResponse[0].IsNil() {
 			err := setResponse[0].Interface().(error)
 			v := response[0].Interface()
-			if !response[0].IsNil() && response[0].Kind() == reflect.Ptr {
+			if response[0].Kind() == reflect.Ptr && !response[0].IsNil() {
 				v = response[0].Elem().Interface()
 			}
 			e := ctypes.UnsupportedConfigError(err, strings.TrimPrefix(method.Name, "Get"), v)

@@ -216,6 +216,11 @@ type CoreGethChainConfig struct {
 	EIP3541FBlock *big.Int `json:"eip3541FBlock,omitempty"`
 	EIP3529FBlock *big.Int `json:"eip3529FBlock,omitempty"`
 
+	// EIP-1559 fee market parameters. Nil means the EIP-1559 defaults
+	// (vars.DefaultElasticityMultiplier and vars.InitialBaseFee).
+	EIP1559ElasticityMultiplier *uint64 `json:"eip1559ElasticityMultiplier,omitempty"`
+	EIP1559InitialBaseFee       *uint64 `json:"eip1559InitialBaseFee,omitempty"`
+
 	EIP5133FBlock   *big.Int `json:"eip5133FBlock,omitempty"`
 	eip5133Inferred bool
 
@@ -306,6 +311,11 @@ func (c *CoreGethChainConfig) String() string {
 		if trx() != nil {
 			str += fmt.Sprintf("%s: %d ", strings.TrimSuffix(strings.TrimPrefix(names[i], "Get"), "Transition"), *trx())
 		}
+	}
+	// The EIP-1559 fee market parameters are consensus values that are not
+	// transitions, so print them explicitly when EIP-1559 is configured.
+	if c.GetEIP1559Transition() != nil {
+		str += fmt.Sprintf("EIP1559ElasticityMultiplier: %d EIP1559InitialBaseFee: %d ", c.GetElasticityMultiplier(), c.GetEIP1559InitialBaseFee())
 	}
 	return str
 }

@@ -112,6 +112,14 @@ func (c *ChainConfig) SetElasticityMultiplier(n uint64) error {
 	return internal.GlobalConfigurator().SetElasticityMultiplier(n)
 }
 
+func (c *ChainConfig) GetEIP1559InitialBaseFee() uint64 {
+	return internal.GlobalConfigurator().GetEIP1559InitialBaseFee()
+}
+
+func (c *ChainConfig) SetEIP1559InitialBaseFee(n uint64) error {
+	return internal.GlobalConfigurator().SetEIP1559InitialBaseFee(n)
+}
+
 func (c *ChainConfig) GetBaseFeeChangeDenominator() uint64 {
 	return internal.GlobalConfigurator().GetBaseFeeChangeDenominator()
 }

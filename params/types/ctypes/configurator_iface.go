@@ -72,6 +72,8 @@ type ProtocolSpecifier interface {
 
 	GetElasticityMultiplier() uint64
 	SetElasticityMultiplier(n uint64) error
+	GetEIP1559InitialBaseFee() uint64
+	SetEIP1559InitialBaseFee(n uint64) error
 	GetBaseFeeChangeDenominator() uint64
 	SetBaseFeeChangeDenominator(n uint64) error
 

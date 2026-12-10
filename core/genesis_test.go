@@ -31,6 +31,7 @@ import (
 	"github.com/ethereum/go-ethereum/ethdb"
 	"github.com/ethereum/go-ethereum/params"
 	"github.com/ethereum/go-ethereum/params/confp"
+	"github.com/ethereum/go-ethereum/params/types/coregeth"
 	"github.com/ethereum/go-ethereum/params/types/ctypes"
 	"github.com/ethereum/go-ethereum/params/types/genesisT"
 	"github.com/ethereum/go-ethereum/params/types/goethereum"
@@ -351,5 +352,111 @@ func TestVerkleGenesisCommit(t *testing.T) {
 
 	if !rawdb.ExistsAccountTrieNode(db, nil) {
 		t.Fatal("could not find node")
+	}
+}
+
+// TestSetupGenesisElasticityZero checks that a chain config with an EIP-1559
+// elasticity multiplier of 0, or above vars.MinGasLimit, is refused when it is set up, both from a new
+// genesis spec and from a config stored in the database.
+func TestSetupGenesisElasticityZero(t *testing.T) {
+	newGenesis := func(elasticity *uint64) *genesisT.Genesis {
+		return &genesisT.Genesis{
+			Config: &coregeth.CoreGethChainConfig{
+				NetworkID:                   1337,
+				ChainID:                     big.NewInt(1337),
+				Ethash:                      new(ctypes.EthashConfig),
+				EIP1559FBlock:               big.NewInt(0),
+				EIP1559ElasticityMultiplier: elasticity,
+			},
+			BaseFee:    big.NewInt(0),
+			Difficulty: big.NewInt(1),
+			GasLimit:   8000000,
+		}
+	}
+	zero, one, max, tooBig := uint64(0), uint64(1), vars.MinGasLimit, vars.MinGasLimit+1
+
+	// A new genesis spec with elasticity out of range fails to set up and writes nothing.
+	for _, e := range []*uint64{&zero, &tooBig} {
+		db := rawdb.NewMemoryDatabase()
+		if _, _, err := SetupGenesisBlock(db, triedb.NewDatabase(db, nil), newGenesis(e)); err == nil {
+			t.Fatalf("genesis with elasticity %d: want error, got nil", *e)
+		}
+		if stored := rawdb.ReadCanonicalHash(db, 0); stored != (common.Hash{}) {
+			t.Fatalf("genesis with elasticity %d: genesis block %x written", *e, stored)
+		}
+		if _, err := CommitGenesis(newGenesis(e), db, triedb.NewDatabase(db, nil)); err == nil {
+			t.Fatalf("commit genesis with elasticity %d: want error, got nil", *e)
+		}
+	}
+	// The largest elasticity keeps the gas target of the smallest gas limit at 1.
+	db := rawdb.NewMemoryDatabase()
+	if _, _, err := SetupGenesisBlock(db, triedb.NewDatabase(db, nil), newGenesis(&max)); err != nil {
+		t.Fatalf("genesis with elasticity %d: %v", max, err)
+	}
+
+	// A valid genesis sets up, and a stored config with elasticity 0 is refused.
+	db = rawdb.NewMemoryDatabase()
+	_, hash, err := SetupGenesisBlock(db, triedb.NewDatabase(db, nil), newGenesis(&one))
+	if err != nil {
+		t.Fatalf("genesis with elasticity 1: %v", err)
+	}
+	rawdb.WriteChainConfig(db, hash, newGenesis(&zero).Config)
+	if _, _, err := SetupGenesisBlock(db, triedb.NewDatabase(db, nil), nil); err == nil {
+		t.Fatal("stored config with elasticity 0: want error, got nil")
+	}
+}
+
+// TestSetupGenesisBaseFee checks that a genesis activating EIP-1559 at block 0
+// with a configured initial base fee of 0, as Wasp does, is refused when it
+// declares another baseFeePerGas (ECIP-1131, test case 14), and that a genesis
+// under the default initial base fee keeps its own base fee.
+func TestSetupGenesisBaseFee(t *testing.T) {
+	one, zero := uint64(1), uint64(0)
+	newGenesis := func(initialBaseFee *uint64, baseFee *big.Int) *genesisT.Genesis {
+		return &genesisT.Genesis{
+			Config: &coregeth.CoreGethChainConfig{
+				NetworkID:                   1337,
+				ChainID:                     big.NewInt(1337),
+				Ethash:                      new(ctypes.EthashConfig),
+				EIP1559FBlock:               big.NewInt(0),
+				EIP1559ElasticityMultiplier: &one,
+				EIP1559InitialBaseFee:       initialBaseFee,
+			},
+			BaseFee:    baseFee,
+			Difficulty: big.NewInt(1),
+			GasLimit:   8000000,
+		}
+	}
+
+	// A Wasp genesis declaring a base fee other than 0 fails to set up and writes nothing.
+	for _, fee := range []*big.Int{big.NewInt(1), big.NewInt(vars.InitialBaseFee)} {
+		db := rawdb.NewMemoryDatabase()
+		if _, _, err := SetupGenesisBlock(db, triedb.NewDatabase(db, nil), newGenesis(&zero, fee)); err == nil {
+			t.Fatalf("genesis with base fee %v: want error, got nil", fee)
+		}
+		if stored := rawdb.ReadCanonicalHash(db, 0); stored != (common.Hash{}) {
+			t.Fatalf("genesis with base fee %v: genesis block %x written", fee, stored)
+		}
+		if _, err := CommitGenesis(newGenesis(&zero, fee), db, triedb.NewDatabase(db, nil)); err == nil {
+			t.Fatalf("commit genesis with base fee %v: want error, got nil", fee)
+		}
+	}
+	// A Wasp genesis with a base fee of 0, or without one, gets a header base fee of 0.
+	for _, fee := range []*big.Int{big.NewInt(0), nil} {
+		db := rawdb.NewMemoryDatabase()
+		if _, _, err := SetupGenesisBlock(db, triedb.NewDatabase(db, nil), newGenesis(&zero, fee)); err != nil {
+			t.Fatalf("genesis with base fee %v: %v", fee, err)
+		}
+		if got := rawdb.ReadHeader(db, rawdb.ReadCanonicalHash(db, 0), 0).BaseFee; got == nil || got.Sign() != 0 {
+			t.Fatalf("genesis with base fee %v: header base fee %v, want 0", fee, got)
+		}
+	}
+	// Under the default initial base fee, a genesis keeps its own base fee.
+	db := rawdb.NewMemoryDatabase()
+	if _, _, err := SetupGenesisBlock(db, triedb.NewDatabase(db, nil), newGenesis(nil, big.NewInt(7))); err != nil {
+		t.Fatalf("genesis with the default initial base fee: %v", err)
+	}
+	if got := rawdb.ReadHeader(db, rawdb.ReadCanonicalHash(db, 0), 0).BaseFee; got == nil || got.Int64() != 7 {
+		t.Fatalf("genesis with the default initial base fee: header base fee %v, want 7", got)
 	}
 }

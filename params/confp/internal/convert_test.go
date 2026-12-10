@@ -275,3 +275,35 @@ func TestCloneChainConfigurator(t *testing.T) {
 		}
 	}
 }
+
+// TestCrushFeeMarketToGoEthereum checks that converting a core-geth config with
+// a non-default EIP-1559 elasticity multiplier or initial base fee to the
+// go-ethereum format fails, because that format cannot hold these consensus
+// values, and that the defaults convert.
+func TestCrushFeeMarketToGoEthereum(t *testing.T) {
+	zero, one := uint64(0), uint64(1)
+	for _, tt := range []struct {
+		name       string
+		elasticity *uint64
+		initial    *uint64
+		fatal      bool
+	}{
+		{"defaults", nil, nil, false},
+		{"elasticity 1", &one, nil, true},
+		{"initial base fee 0", nil, &zero, true},
+	} {
+		source := &coregeth.CoreGethChainConfig{
+			NetworkID:                   1,
+			ChainID:                     big.NewInt(61),
+			Ethash:                      new(ctypes.EthashConfig),
+			EIP1559FBlock:               big.NewInt(0),
+			EIP1559ElasticityMultiplier: tt.elasticity,
+			EIP1559InitialBaseFee:       tt.initial,
+		}
+		err := confp.Crush(&goethereum.ChainConfig{}, source, true)
+		e, ok := err.(ctypes.ErrUnsupportedConfig)
+		if have := ok && ctypes.IsFatalUnsupportedErr(e.Err); have != tt.fatal || (err != nil && !have) {
+			t.Errorf("%s: have error %v, want fatal %v", tt.name, err, tt.fatal)
+		}
+	}
+}

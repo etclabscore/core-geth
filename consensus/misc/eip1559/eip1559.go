@@ -26,7 +26,6 @@ import (
 	"github.com/ethereum/go-ethereum/consensus/misc"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/params/types/ctypes"
-	"github.com/ethereum/go-ethereum/params/vars"
 )
 
 // VerifyEIP1559Header verifies some header attributes which were changed in EIP-1559,
@@ -62,7 +61,7 @@ func VerifyEIP1559Header(config ctypes.ChainConfigurator, parent, header *types.
 func CalcBaseFee(config ctypes.ChainConfigurator, parent *types.Header) *big.Int {
 	// If the current block is the first EIP-1559 block, return the InitialBaseFee.
 	if !config.IsEnabled(config.GetEIP1559Transition, parent.Number) {
-		return new(big.Int).SetUint64(vars.InitialBaseFee)
+		return new(big.Int).SetUint64(config.GetEIP1559InitialBaseFee())
 	}
 
 	parentGasTarget := parent.GasLimit / config.GetElasticityMultiplier()

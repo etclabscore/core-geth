@@ -23,6 +23,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/params"
+	"github.com/ethereum/go-ethereum/params/types/coregeth"
 	"github.com/ethereum/go-ethereum/params/types/goethereum"
 	"github.com/ethereum/go-ethereum/params/vars"
 )
@@ -129,6 +130,74 @@ func TestCalcBaseFee(t *testing.T) {
 		}
 		if have, want := CalcBaseFee(config(), parent), big.NewInt(test.expectedBaseFee); have.Cmp(want) != 0 {
 			t.Errorf("test %d: have %d  want %d, ", i, have, want)
+		}
+	}
+}
+
+// TestConfigurableFeeMarket checks that a core-geth config with elasticity 1 and
+// initial base fee 0 keeps the base fee at zero across the fork block and after
+// it, and that leaving the parameters unset keeps the EIP-1559 defaults.
+func TestConfigurableFeeMarket(t *testing.T) {
+	zero, one := uint64(0), uint64(1)
+	pinned := &coregeth.CoreGethChainConfig{
+		ChainID:                     big.NewInt(1),
+		EIP1559FBlock:               big.NewInt(5),
+		EIP1559ElasticityMultiplier: &one,
+		EIP1559InitialBaseFee:       &zero,
+	}
+	defaults := &coregeth.CoreGethChainConfig{
+		ChainID:       big.NewInt(1),
+		EIP1559FBlock: big.NewInt(5),
+	}
+
+	// Defaults are unchanged when the parameters are not set.
+	if have, want := defaults.GetElasticityMultiplier(), uint64(vars.DefaultElasticityMultiplier); have != want {
+		t.Errorf("default elasticity: have %d, want %d", have, want)
+	}
+	if have, want := defaults.GetEIP1559InitialBaseFee(), uint64(vars.InitialBaseFee); have != want {
+		t.Errorf("default initial base fee: have %d, want %d", have, want)
+	}
+	// An explicit elasticity multiplier of 0 (only possible from JSON) is
+	// returned as is. core.SetupGenesisBlock refuses such a config.
+	if have := (&coregeth.CoreGethChainConfig{EIP1559ElasticityMultiplier: &zero}).GetElasticityMultiplier(); have != 0 {
+		t.Errorf("elasticity 0: have %d, want 0", have)
+	}
+	preFork := &types.Header{Number: big.NewInt(4), GasLimit: 10000000}
+	if have, want := CalcBaseFee(defaults, preFork), new(big.Int).SetUint64(vars.InitialBaseFee); have.Cmp(want) != 0 {
+		t.Errorf("default fork block base fee: have %v, want %v", have, want)
+	}
+	header := &types.Header{Number: big.NewInt(5), GasLimit: 20000000, BaseFee: new(big.Int).SetUint64(vars.InitialBaseFee)}
+	if err := VerifyEIP1559Header(defaults, preFork, header); err != nil {
+		t.Errorf("default fork block: gas limit jump rejected: %v", err)
+	}
+
+	// Fork block: the base fee is the configured initial value and the gas
+	// limit does not jump with elasticity 1.
+	if have := CalcBaseFee(pinned, preFork); have.Sign() != 0 {
+		t.Errorf("pinned fork block base fee: have %v, want 0", have)
+	}
+	header = &types.Header{Number: big.NewInt(5), GasLimit: 10000000, BaseFee: new(big.Int)}
+	if err := VerifyEIP1559Header(pinned, preFork, header); err != nil {
+		t.Errorf("pinned fork block rejected: %v", err)
+	}
+	header = &types.Header{Number: big.NewInt(5), GasLimit: 20000000, BaseFee: new(big.Int)}
+	if err := VerifyEIP1559Header(pinned, preFork, header); err == nil {
+		t.Error("pinned fork block: gas limit jump accepted")
+	}
+
+	// After the fork the base fee stays zero for full, half full and empty parents.
+	for _, gasUsed := range []uint64{10000000, 5000000, 0} {
+		parent := &types.Header{Number: big.NewInt(5), GasLimit: 10000000, GasUsed: gasUsed, BaseFee: new(big.Int)}
+		if have := CalcBaseFee(pinned, parent); have.Sign() != 0 {
+			t.Errorf("gasUsed %d: have base fee %v, want 0", gasUsed, have)
+		}
+		header := &types.Header{Number: big.NewInt(6), GasLimit: 10000000, BaseFee: new(big.Int)}
+		if err := VerifyEIP1559Header(pinned, parent, header); err != nil {
+			t.Errorf("gasUsed %d: header rejected: %v", gasUsed, err)
+		}
+		header.BaseFee = big.NewInt(1)
+		if err := VerifyEIP1559Header(pinned, parent, header); err == nil {
+			t.Errorf("gasUsed %d: non-zero base fee accepted", gasUsed)
 		}
 	}
 }

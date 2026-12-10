@@ -468,7 +468,7 @@ func (f *BlockFetcher) loop() {
 				log.Trace("Fetching scheduled headers", "peer", peer, "list", hashes)
 
 				// Create a closure of the fetch and schedule in on a new thread
-				fetchHeader, hashes := f.fetching[hashes[0]].fetchHeader, hashes
+				fetchHeader := f.fetching[hashes[0]].fetchHeader
 				go func(peer string) {
 					if f.fetchingHook != nil {
 						f.fetchingHook(hashes)
@@ -546,9 +546,12 @@ func (f *BlockFetcher) loop() {
 
 					select {
 					case res := <-resCh:
-						res.Done <- nil
 						// Ignoring withdrawals here, since the block fetcher is not used post-merge.
-						txs, uncles, _ := res.Res.(*eth.BlockBodiesResponse).Unpack()
+						txs, uncles, _, err := res.Res.(*eth.BlockBodiesResponse).Unpack()
+						res.Done <- err
+						if err != nil {
+							return
+						}
 						f.FilterBodies(peer, txs, uncles, time.Now())
 
 					case <-timeout.C:

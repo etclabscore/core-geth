@@ -106,7 +106,7 @@ func PrecompiledContractsForConfig(config ctypes.ChainConfigurator, bn *big.Int,
 		precompileds[common.BytesToAddress([]byte{0x0a})] = &kzgPointEvaluation{}
 	}
 
-	// ML-DSA precompile(s) (ETC reserved higher precompile addresses)
+	// ML-DSA-65 is fork-gated outside the RIP-reserved address range.
 	type mldsaForker interface {
 		GetMLDSAPrecompileTransition() *uint64
 	}

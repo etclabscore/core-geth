@@ -5,8 +5,8 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 )
 
-// Address: 0x0000000000000000000000000000000000000101
-var mldsa65VerifyAddr = common.HexToAddress("0101")
+// Address: 0x0000000000000000000000000000000000000013
+var mldsa65VerifyAddr = common.HexToAddress("0013")
 
 // Provisional gas schedule (tune with benchmarks later)
 const (

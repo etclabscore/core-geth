@@ -55,19 +55,16 @@ Key and signature sizes from FIPS 204 (Table 2):
 - ML-DSA-65: pk=1952 bytes, sig=3309 bytes
 - ML-DSA-87: pk=2592 bytes, sig=4627 bytes
 
-### Precompile Address Range
+### Precompile Address
 
-To minimize the risk of changing behavior of existing deployed contracts, the precompile(s) SHOULD be placed
-in a range reserved for native precompiles and avoided by application contracts.
+The proposed ML-DSA-65 verification address is
+`0x0000000000000000000000000000000000000013` (`0x13`), matching the address
+specified for ML-DSA-65 in [draft EIP-8355](https://eips.ethereum.org/EIPS/eip-8355#precompile-addresses).
 
-This ECIP proposes using the `0x0100..0x01FF` range.
-
-Proposed addresses (subject to discussion):
-- `0x0000000000000000000000000000000000000101` : ML-DSA-65 verify (REQUIRED)
-- `0x0000000000000000000000000000000000000102` : ML-DSA-44 verify (OPTIONAL)
-- `0x0000000000000000000000000000000000000103` : ML-DSA-87 verify (OPTIONAL)
-
-If the community prefers an ETC-specific reserved range, these addresses may be revised before Final status.
+[EIP-7587](https://eips.ethereum.org/EIPS/eip-7587) reserves `0x0100..0x01FF`
+for the RIP process. This proposal uses an address outside that range and does
+not reserve an address block or assign addresses to additional parameter sets.
+The final ETC address remains subject to community coordination before activation.
 
 ### Call Semantics (Inputs/Outputs)
 
@@ -183,7 +180,7 @@ It demonstrates:
 - an explicit account parameter so the outer transaction may come from the user or a relayer;
 - an action digest bound to the chain ID, contract, function selector, account, Treemap payload, nonce,
   and deadline;
-- verification of `pk || sig || digest` through the precompile at `0x0101`; and
+- verification of `pk || sig || digest` through the precompile at `0x0013`; and
 - mutation of Treemap state and emission of the account event only after successful verification.
 
 The example intentionally provides no ECDSA-authorized key replacement. A production key-rotation or
@@ -198,7 +195,7 @@ This ECIP is not backward compatible at the EVM level:
   empty data) will change behavior after activation.
 
 Mitigation:
-- Choose an address range that is treated as reserved for precompiles.
+- Coordinate the final precompile address and assess existing uses before activation.
 - Provide a public announcement and ecosystem guidance well before mainnet activation.
 
 No changes are made to:

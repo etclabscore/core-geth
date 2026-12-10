@@ -5,9 +5,9 @@ pragma solidity ^0.8.9;
 /// @dev The Treemap state, LogN entries, validation, and event are retained from
 ///      https://github.com/GravityLabLLC/logtrees/blob/main/contracts/LogtreesTreemap.sol.
 ///      The added code is limited to key registration, action binding, replay
-///      protection, and verification through the draft precompile at 0x0101.
+///      protection, and verification through the draft precompile at 0x0013.
 contract LogtreesTreemapMLDSAExample {
-    address internal constant MLDSA65_PRECOMPILE = address(0x0101);
+    address internal constant MLDSA65_PRECOMPILE = address(0x0013);
     uint256 internal constant MLDSA65_PUBLIC_KEY_LENGTH = 1952;
 
     uint32[30][611] public counts;

@@ -800,6 +800,14 @@ func (g *Genesis) SetEIP2537Transition(n *uint64) error {
 	return g.Config.SetEIP2537Transition(n)
 }
 
+func (g *Genesis) GetMLDSAPrecompileTransition() *uint64 {
+	return g.Config.GetMLDSAPrecompileTransition()
+}
+
+func (g *Genesis) SetMLDSAPrecompileTransition(n *uint64) error {
+	return g.Config.SetMLDSAPrecompileTransition(n)
+}
+
 func (g *Genesis) GetEIP2315Transition() *uint64 {
 	return g.Config.GetEIP2315Transition()
 }

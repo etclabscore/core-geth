@@ -226,12 +226,11 @@ func TestIsPrecompiledContractEnabled(t *testing.T) {
 		return mldsaTestConfigurator{ChainConfigurator: params.AllEthashProtocolChanges, transition: transition}
 	}
 	uint64Ptr := func(n uint64) *uint64 { return &n }
-	a := common.HexToAddress("0013")
+	a := mldsa65VerifyAddr
 	addCaseWhere(configWith(nil), a, big.NewInt(0), false)
 	addCaseWhere(configWith(uint64Ptr(0)), a, big.NewInt(0), true)
 	addCaseWhere(configWith(uint64Ptr(10)), a, big.NewInt(9), false)
 	addCaseWhere(configWith(uint64Ptr(10)), a, big.NewInt(10), true)
-	addCaseWhere(configWith(uint64Ptr(0)), common.HexToAddress("0101"), big.NewInt(0), false)
 
 	// TODO (ziogaschr): add tests for the other precompiles, apply time activation on precompiles that use it
 	zero := uint64(0)

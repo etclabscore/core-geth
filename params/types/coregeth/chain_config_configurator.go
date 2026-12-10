@@ -423,7 +423,11 @@ func (c *CoreGethChainConfig) GetMLDSAPrecompileTransition() *uint64 {
 }
 
 func (c *CoreGethChainConfig) SetMLDSAPrecompileTransition(n *uint64) error {
-	c.MLDSAPrecompileBlock = n
+	if n == nil {
+		c.MLDSAPrecompileBlock = nil
+	} else {
+		c.MLDSAPrecompileBlock = newU64(*n)
+	}
 	return nil
 }
 

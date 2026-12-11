@@ -693,6 +693,177 @@ func TestETCWaspSetCodeSelfDestruct(t *testing.T) {
 	}
 }
 
+// TestETCWaspSetCodeTransientStorage checks EIP-1153 together with EIP-7702.
+// Two authorities delegate to the same code, which runs TSTORE when called
+// with data and returns TLOAD otherwise. The transient storage it uses is the
+// authority's: each authority reads back its own value, and a direct call to
+// the delegate target reads 0. TSTORE fails under STATICCALL and succeeds in a
+// call that only has the 2300 gas stipend, since EIP-1153 has no stipend
+// check. A TSTORE in a delegated call that reverts is undone. A later
+// transaction in the same block, and one in the next block, read 0.
+func TestETCWaspSetCodeTransientStorage(t *testing.T) {
+	var (
+		config      = etcWaspTestChainConfig(0)
+		engine      = ethash.NewFaker()
+		senderKey   = mustKey(t, "b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
+		auth1Key    = mustKey(t, "8a1f9a8f95be41cd7ccb6168179afb4504aefe388d1e14474d32c45c72ce7b7a")
+		auth2Key    = mustKey(t, "49a7b37aa6f6645917e7b807e9d1c00d4fa71f18343b0d4122a4d2df64dd6fee")
+		sender      = crypto.PubkeyToAddress(senderKey.PublicKey)
+		auth1       = crypto.PubkeyToAddress(auth1Key.PublicKey)
+		auth2       = crypto.PubkeyToAddress(auth2Key.PublicKey)
+		delegate    = common.HexToAddress("0x000000000000000000000000000000000000dddd")
+		driver      = common.HexToAddress("0x000000000000000000000000000000000000cccc")
+		reader      = common.HexToAddress("0x000000000000000000000000000000000000c001")
+		blockReader = common.HexToAddress("0x000000000000000000000000000000000000c002")
+		chainID     = *uint256.MustFromBig(config.GetChainID())
+	)
+	// With calldata: TSTORE(0, calldata[0:32]), then REVERT if
+	// calldata[32:64] is not 0. Without: return TLOAD(0).
+	delegateCode := []byte{
+		byte(vm.CALLDATASIZE), byte(vm.PUSH1), 15, byte(vm.JUMPI),
+		byte(vm.PUSH1), 0, byte(vm.TLOAD), byte(vm.PUSH1), 0, byte(vm.MSTORE),
+		byte(vm.PUSH1), 32, byte(vm.PUSH1), 0, byte(vm.RETURN),
+		byte(vm.JUMPDEST), byte(vm.PUSH1), 0, byte(vm.CALLDATALOAD), byte(vm.PUSH1), 0, byte(vm.TSTORE),
+		byte(vm.PUSH1), 32, byte(vm.CALLDATALOAD), byte(vm.ISZERO), byte(vm.PUSH1), 34, byte(vm.JUMPI),
+		byte(vm.PUSH1), 0, byte(vm.PUSH1), 0, byte(vm.REVERT),
+		byte(vm.JUMPDEST),
+	}
+	type call struct {
+		op     vm.OpCode
+		to     common.Address
+		store  byte   // value to TSTORE, 0 to TLOAD
+		value  bool   // CALL with value 1 and no gas besides the stipend
+		revert bool   // make the delegate revert after its TSTORE
+		ok     bool   // expected success flag
+		result uint64 // expected returned word
+	}
+	// callerCode makes each call in turn and stores, for call i, the success
+	// flag in slot 2i and the returned word in slot 2i+1.
+	callerCode := func(calls []call) []byte {
+		var code []byte
+		for i, c := range calls {
+			ret := uint16(32 * (i + 1))
+			argsSize := byte(0)
+			if c.store != 0 {
+				code = append(code, byte(vm.PUSH1), c.store, byte(vm.PUSH1), 0, byte(vm.MSTORE))
+				argsSize = 32
+			}
+			if c.revert {
+				code = append(code, byte(vm.PUSH1), 1, byte(vm.PUSH1), 32, byte(vm.MSTORE))
+				argsSize = 64
+			}
+			code = append(code, byte(vm.PUSH1), 32, byte(vm.PUSH2), byte(ret>>8), byte(ret), byte(vm.PUSH1), argsSize, byte(vm.PUSH1), 0)
+			if c.op == vm.CALL {
+				if c.value {
+					code = append(code, byte(vm.PUSH1), 1)
+				} else {
+					code = append(code, byte(vm.PUSH1), 0)
+				}
+			}
+			code = append(code, byte(vm.PUSH20))
+			code = append(code, c.to.Bytes()...)
+			if c.value {
+				code = append(code, byte(vm.PUSH1), 0)
+			} else {
+				code = append(code, byte(vm.PUSH3), 0x01, 0x00, 0x00)
+			}
+			code = append(code, byte(c.op), byte(vm.PUSH1), byte(2*i), byte(vm.SSTORE))
+			code = append(code, byte(vm.PUSH2), byte(ret>>8), byte(ret), byte(vm.MLOAD), byte(vm.PUSH1), byte(2*i+1), byte(vm.SSTORE))
+		}
+		return code
+	}
+	driverCalls := []call{
+		{op: vm.CALL, to: auth1, store: 0x11, ok: true},
+		{op: vm.CALL, to: auth2, store: 0x22, ok: true},
+		{op: vm.CALL, to: auth1, ok: true, result: 0x11},
+		{op: vm.CALL, to: auth2, ok: true, result: 0x22},
+		{op: vm.CALL, to: delegate, ok: true, result: 0},
+		{op: vm.STATICCALL, to: auth1, store: 0x33, ok: false},
+		{op: vm.CALL, to: auth1, ok: true, result: 0x11},
+		{op: vm.CALL, to: auth1, store: 0x55, value: true, ok: true},
+		{op: vm.CALL, to: auth1, ok: true, result: 0x55},
+		{op: vm.CALL, to: auth1, store: 0x66, revert: true, ok: false},
+		{op: vm.CALL, to: auth1, ok: true, result: 0x55},
+	}
+	readerCalls := []call{
+		{op: vm.CALL, to: auth1, ok: true, result: 0},
+		{op: vm.CALL, to: auth2, ok: true, result: 0},
+	}
+	gspec := &genesisT.Genesis{
+		Config: config,
+		Alloc: genesisT.GenesisAlloc{
+			sender:      {Balance: big.NewInt(vars.Ether)},
+			delegate:    {Code: delegateCode},
+			driver:      {Code: callerCode(driverCalls), Balance: big.NewInt(1)},
+			reader:      {Code: callerCode(readerCalls)},
+			blockReader: {Code: callerCode(readerCalls)},
+		},
+	}
+	var authList []types.SetCodeAuthorization
+	for _, key := range []*ecdsa.PrivateKey{auth1Key, auth2Key} {
+		auth, err := types.SignSetCode(key, types.SetCodeAuthorization{ChainID: chainID, Address: delegate})
+		if err != nil {
+			t.Fatal(err)
+		}
+		authList = append(authList, auth)
+	}
+	_, blocks, receipts := GenerateChainWithGenesis(gspec, engine, 2, func(i int, b *BlockGen) {
+		if i == 0 {
+			b.AddTx(types.MustSignNewTx(senderKey, b.Signer(), &types.SetCodeTx{
+				ChainID:   &chainID,
+				Nonce:     b.TxNonce(sender),
+				To:        driver,
+				Gas:       1000000,
+				GasFeeCap: uint256.NewInt(1),
+				GasTipCap: uint256.NewInt(1),
+				AuthList:  authList,
+			}))
+			b.AddTx(types.MustSignNewTx(senderKey, b.Signer(), &types.LegacyTx{Nonce: b.TxNonce(sender), To: &reader, Gas: 500000, GasPrice: big.NewInt(1)}))
+		} else {
+			b.AddTx(types.MustSignNewTx(senderKey, b.Signer(), &types.LegacyTx{Nonce: b.TxNonce(sender), To: &blockReader, Gas: 500000, GasPrice: big.NewInt(1)}))
+		}
+	})
+	chain, err := NewBlockChain(rawdb.NewMemoryDatabase(), nil, gspec, nil, engine, vm.Config{}, nil, nil)
+	if err != nil {
+		t.Fatalf("failed to create tester chain: %v", err)
+	}
+	defer chain.Stop()
+	if n, err := chain.InsertChain(blocks); err != nil {
+		t.Fatalf("block %d: failed to insert into chain: %v", n, err)
+	}
+	for i, txs := range receipts {
+		for j, receipt := range txs {
+			if receipt.Status != types.ReceiptStatusSuccessful {
+				t.Fatalf("block %d tx %d failed", i+1, j)
+			}
+		}
+	}
+	statedb, _ := chain.State()
+	for _, authority := range []common.Address{auth1, auth2} {
+		if have, want := statedb.GetCode(authority), types.AddressToDelegation(delegate); !bytes.Equal(have, want) {
+			t.Fatalf("authority %x: code %x, want %x", authority, have, want)
+		}
+	}
+	for _, c := range []struct {
+		name  string
+		addr  common.Address
+		calls []call
+	}{
+		{"driver", driver, driverCalls},
+		{"reader", reader, readerCalls},
+		{"next block reader", blockReader, readerCalls},
+	} {
+		for i, call := range c.calls {
+			if have := statedb.GetState(c.addr, common.BigToHash(big.NewInt(int64(2*i)))) != (common.Hash{}); have != call.ok {
+				t.Errorf("%s call %d: %v to %x success %v, want %v", c.name, i, call.op, call.to, have, call.ok)
+			}
+			if have, want := statedb.GetState(c.addr, common.BigToHash(big.NewInt(int64(2*i+1)))), common.BigToHash(new(big.Int).SetUint64(call.result)); have != want {
+				t.Errorf("%s call %d: %v to %x returned %x, want %x", c.name, i, call.op, call.to, have, want)
+			}
+		}
+	}
+}
+
 // TestETCWaspDelegationWarming checks that the target of a delegation
 // designator in the recipient's code is warmed only when EIP-7702 is active.
 // On ETC, contracts deployed before EIP-3541 can start with 0xef0100, and

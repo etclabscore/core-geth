@@ -692,7 +692,8 @@ func (pool *LegacyPool) checkDelegationLimit(tx *types.Transaction) error {
 	from, _ := types.Sender(pool.signer, tx) // validated
 
 	// Short circuit if the sender has neither delegation nor pending delegation.
-	if pool.currentState.GetCodeHash(from) == types.EmptyCodeHash && pool.all.delegationTxsCount(from) == 0 {
+	// An account that is not in the state yet has a zero code hash.
+	if codeHash := pool.currentState.GetCodeHash(from); (codeHash == types.EmptyCodeHash || codeHash == common.Hash{}) && pool.all.delegationTxsCount(from) == 0 {
 		return nil
 	}
 	pending := pool.pending[from]

@@ -148,3 +148,49 @@ func TestETCWaspTxTypes(t *testing.T) {
 		t.Fatalf("pending transactions: have %d, want 2", pending)
 	}
 }
+
+// TestETCWaspZeroFeeFromNewAccount checks that an account that is not in the
+// state yet is not treated as delegated. With base fee 0 a local transaction
+// can cost nothing, so such an account passes the balance check and can have
+// more than one transaction in flight.
+func TestETCWaspZeroFeeFromNewAccount(t *testing.T) {
+	t.Parallel()
+
+	one, zero := uint64(1), uint64(0)
+	config := &coregeth.CoreGethChainConfig{
+		NetworkID:                   1,
+		ChainID:                     big.NewInt(61),
+		Ethash:                      new(ctypes.EthashConfig),
+		EIP155Block:                 big.NewInt(0),
+		EIP2028FBlock:               big.NewInt(0),
+		EIP2565FBlock:               big.NewInt(0),
+		EIP2718FBlock:               big.NewInt(0),
+		EIP2929FBlock:               big.NewInt(0),
+		EIP2930FBlock:               big.NewInt(0),
+		EIP1559FBlock:               big.NewInt(0),
+		EIP1559ElasticityMultiplier: &one,
+		EIP1559InitialBaseFee:       &zero,
+		EIP7702FBlock:               big.NewInt(0),
+	}
+	statedb, _ := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+	blockchain := &etcWaspTestChain{testBlockChain: newTestBlockChain(config, 1000000, statedb, new(event.Feed))}
+
+	pool := New(testTxPoolConfig, blockchain)
+	pool.Init(testTxPoolConfig.PriceLimit, blockchain.CurrentBlock(), makeAddressReserver())
+	defer pool.Close()
+
+	key, _ := crypto.GenerateKey()
+	signer := types.NewEIP155Signer(config.ChainID)
+	for nonce := uint64(0); nonce < 3; nonce++ {
+		tx, err := types.SignTx(types.NewTransaction(nonce, common.Address{0x01}, new(big.Int), vars.TxGas, new(big.Int), nil), signer, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := pool.addLocal(tx); err != nil {
+			t.Fatalf("nonce %d: %v", nonce, err)
+		}
+	}
+	if pending, queued := pool.Stats(); pending != 3 || queued != 0 {
+		t.Fatalf("pending %d queued %d, want 3 and 0", pending, queued)
+	}
+}

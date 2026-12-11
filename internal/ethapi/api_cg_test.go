@@ -13,10 +13,14 @@ import (
 	"github.com/ethereum/go-ethereum/consensus/ethash"
 	"github.com/ethereum/go-ethereum/core"
 	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/core/vm"
 	"github.com/ethereum/go-ethereum/params"
+	"github.com/ethereum/go-ethereum/params/types/coregeth"
 	"github.com/ethereum/go-ethereum/params/types/genesisT"
 	"github.com/ethereum/go-ethereum/params/vars"
 	"github.com/ethereum/go-ethereum/rpc"
+	"github.com/ethereum/go-ethereum/tests"
+	"github.com/holiman/uint256"
 )
 
 func TestCall_CG(t *testing.T) {
@@ -220,5 +224,73 @@ func TestCall_CG(t *testing.T) {
 		if !reflect.DeepEqual(result.String(), tc.want) {
 			t.Errorf("test %d, result mismatch, have\n%v\n, want\n%v\n", i, result.String(), tc.want)
 		}
+	}
+}
+
+// TestSetCodeCall_CG runs eth_call and eth_estimateGas with an authorizationList
+// on the ETC_Wasp configuration, where EIP-7702 is activated by block number.
+func TestSetCodeCall_CG(t *testing.T) {
+	t.Parallel()
+	var (
+		accounts = newAccounts(2)
+		sender   = accounts[0]
+		auth     = accounts[1]
+		// The delegate returns 42.
+		delegate = common.HexToAddress("0x000000000000000000000000000000000000bbbb")
+		code     = []byte{
+			byte(vm.PUSH1), 0x2a, byte(vm.PUSH1), 0, byte(vm.MSTORE),
+			byte(vm.PUSH1), 32, byte(vm.PUSH1), 0, byte(vm.RETURN),
+		}
+		latest = rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
+	)
+	newAPI := func(config *coregeth.CoreGethChainConfig) *BlockChainAPI {
+		genesis := &genesisT.Genesis{
+			Config: config,
+			Alloc: genesisT.GenesisAlloc{
+				sender.addr: {Balance: big.NewInt(vars.Ether)},
+				delegate:    {Code: code},
+			},
+		}
+		return NewBlockChainAPI(newTestBackend(t, 1, genesis, ethash.NewFaker(), func(i int, b *core.BlockGen) {}))
+	}
+	config := *tests.Forks["ETC_Wasp"].(*coregeth.CoreGethChainConfig)
+	signed, err := types.SignSetCode(auth.key, types.SetCodeAuthorization{
+		ChainID: *uint256.MustFromBig(config.GetChainID()),
+		Address: delegate,
+		Nonce:   0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := TransactionArgs{From: &sender.addr, To: &auth.addr}
+	withAuth := TransactionArgs{From: &sender.addr, To: &auth.addr, AuthorizationList: []types.SetCodeAuthorization{signed}}
+
+	api := newAPI(&config)
+	ret, err := api.Call(context.Background(), withAuth, &latest, nil, nil)
+	if err != nil {
+		t.Fatalf("eth_call: %v", err)
+	}
+	if want := common.LeftPadBytes([]byte{0x2a}, 32); !reflect.DeepEqual([]byte(ret), want) {
+		t.Fatalf("eth_call: have %x, want %x", ret, want)
+	}
+	if ret, err := api.Call(context.Background(), plain, &latest, nil, nil); err != nil || len(ret) != 0 {
+		t.Fatalf("eth_call without authorizations: have %x, %v", ret, err)
+	}
+	gas, err := api.EstimateGas(context.Background(), withAuth, &latest, nil)
+	if err != nil {
+		t.Fatalf("eth_estimateGas: %v", err)
+	}
+	if min := vars.TxGas + vars.CallNewAccountGas; uint64(gas) <= min {
+		t.Fatalf("eth_estimateGas: have %d, want more than %d", gas, min)
+	}
+
+	// Without EIP-7702 the authorization list is rejected.
+	config.EIP7702FBlock = nil
+	api = newAPI(&config)
+	if _, err := api.Call(context.Background(), withAuth, &latest, nil, nil); !errors.Is(err, core.ErrTxTypeNotSupported) {
+		t.Fatalf("eth_call without EIP-7702: have %v, want %v", err, core.ErrTxTypeNotSupported)
+	}
+	if _, err := api.EstimateGas(context.Background(), withAuth, &latest, nil); !errors.Is(err, core.ErrTxTypeNotSupported) {
+		t.Fatalf("eth_estimateGas without EIP-7702: have %v, want %v", err, core.ErrTxTypeNotSupported)
 	}
 }

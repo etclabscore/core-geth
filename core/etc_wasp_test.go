@@ -619,6 +619,56 @@ func TestETCWaspInvalidAuthorizations(t *testing.T) {
 	}
 }
 
+// TestETCWaspExtCodeOfDelegatedAccount checks that EXTCODESIZE and
+// EXTCODEHASH on a delegated account return the size and hash of the
+// delegation designator, not of the code it points to (#31089).
+func TestETCWaspExtCodeOfDelegatedAccount(t *testing.T) {
+	var (
+		config    = etcWaspTestChainConfig(0)
+		engine    = ethash.NewFaker()
+		key       = mustKey(t, "b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
+		sender    = crypto.PubkeyToAddress(key.PublicKey)
+		delegated = common.HexToAddress("0x000000000000000000000000000000000000dddd")
+		target    = common.HexToAddress("0x000000000000000000000000000000000000aaaa")
+		checker   = common.HexToAddress("0x000000000000000000000000000000000000cccc")
+		code      []byte
+	)
+	// EXTCODESIZE(delegated) -> slot 0, EXTCODEHASH(delegated) -> slot 1
+	for i, op := range []vm.OpCode{vm.EXTCODESIZE, vm.EXTCODEHASH} {
+		code = append(code, byte(vm.PUSH20))
+		code = append(code, delegated.Bytes()...)
+		code = append(code, byte(op), byte(vm.PUSH1), byte(i), byte(vm.SSTORE))
+	}
+	gspec := &genesisT.Genesis{
+		Config: config,
+		Alloc: genesisT.GenesisAlloc{
+			sender:    {Balance: big.NewInt(vars.Ether)},
+			delegated: {Code: types.AddressToDelegation(target)},
+			target:    {Code: bytes.Repeat([]byte{byte(vm.JUMPDEST)}, 100)},
+			checker:   {Code: code},
+		},
+	}
+	_, blocks, _ := GenerateChainWithGenesis(gspec, engine, 1, func(i int, b *BlockGen) {
+		b.AddTx(types.MustSignNewTx(key, b.Signer(), &types.LegacyTx{Nonce: 0, To: &checker, Gas: 100000, GasPrice: big.NewInt(1)}))
+	})
+	chain, err := NewBlockChain(rawdb.NewMemoryDatabase(), nil, gspec, nil, engine, vm.Config{}, nil, nil)
+	if err != nil {
+		t.Fatalf("failed to create tester chain: %v", err)
+	}
+	defer chain.Stop()
+	if n, err := chain.InsertChain(blocks); err != nil {
+		t.Fatalf("block %d: failed to insert into chain: %v", n, err)
+	}
+	statedb, _ := chain.State()
+	designator := types.AddressToDelegation(target)
+	if have, want := statedb.GetState(checker, common.Hash{}), common.BigToHash(big.NewInt(int64(len(designator)))); have != want {
+		t.Errorf("EXTCODESIZE: have %x, want %x", have, want)
+	}
+	if have, want := statedb.GetState(checker, common.BigToHash(big.NewInt(1))), crypto.Keccak256Hash(designator); have != want {
+		t.Errorf("EXTCODEHASH: have %x, want %x", have, want)
+	}
+}
+
 func mustKey(t *testing.T, hex string) *ecdsa.PrivateKey {
 	key, err := crypto.HexToECDSA(hex)
 	if err != nil {

@@ -17,6 +17,7 @@ import (
 	"github.com/ethereum/go-ethereum/params/types/coregeth"
 	"github.com/ethereum/go-ethereum/params/types/ctypes"
 	"github.com/ethereum/go-ethereum/params/types/goethereum"
+	"github.com/ethereum/go-ethereum/params/vars"
 	"github.com/ethereum/go-ethereum/triedb"
 )
 
@@ -214,6 +215,63 @@ func TestGenerateBlockAndImport_CG1(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			testGenerateBlockAndImportCG(t, c.conf, c.blocks)
+		})
+	}
+}
+
+// TestEIP1559TransitionGasLimitCG checks the gas limit and base fee of the
+// first EIP-1559 block the worker builds. With the default elasticity of 2 the
+// parent gas limit is doubled at the fork block, as in go-ethereum. With the
+// elasticity of 1 that ETC Wasp uses it is not, and the base fee starts at
+// the configured initial value.
+func TestEIP1559TransitionGasLimitCG(t *testing.T) {
+	one, zero := uint64(1), uint64(0)
+	for _, tt := range []struct {
+		name       string
+		elasticity *uint64
+		baseFee    *uint64
+		multiplier uint64
+		wantFee    int64
+	}{
+		{"default", nil, nil, 2, vars.InitialBaseFee},
+		{"ETC Wasp", &one, &zero, 1, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			config := &coregeth.CoreGethChainConfig{
+				NetworkID:                   1,
+				ChainID:                     big.NewInt(61),
+				Ethash:                      new(ctypes.EthashConfig),
+				EIP2FBlock:                  big.NewInt(0),
+				EIP7FBlock:                  big.NewInt(0),
+				EIP150Block:                 big.NewInt(0),
+				EIP155Block:                 big.NewInt(0),
+				EIP160FBlock:                big.NewInt(0),
+				EIP161FBlock:                big.NewInt(0),
+				EIP170FBlock:                big.NewInt(0),
+				EIP1559FBlock:               big.NewInt(1),
+				EIP1559ElasticityMultiplier: tt.elasticity,
+				EIP1559InitialBaseFee:       tt.baseFee,
+			}
+			w, b := newTestWorker(t, config, ethash.NewFaker(), rawdb.NewMemoryDatabase(), 0)
+			defer w.close()
+
+			genesis := b.chain.Genesis()
+			r := w.getSealingBlock(&generateParams{
+				parentHash: genesis.Hash(),
+				timestamp:  genesis.Time() + 1,
+				coinbase:   testUserAddress,
+				noTxs:      true,
+			})
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			want := core.CalcGasLimit(genesis.GasLimit()*tt.multiplier, testConfig.GasCeil)
+			if have := r.block.GasLimit(); have != want {
+				t.Errorf("gas limit %d, want %d", have, want)
+			}
+			if have := r.block.BaseFee(); have == nil || have.Cmp(big.NewInt(tt.wantFee)) != 0 {
+				t.Errorf("base fee %v, want %d", have, tt.wantFee)
+			}
 		})
 	}
 }

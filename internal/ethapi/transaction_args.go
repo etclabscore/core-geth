@@ -250,6 +250,10 @@ func (args *TransactionArgs) setFeeDefaults(ctx context.Context, b Backend) erro
 		if args.MaxFeePerGas != nil || args.MaxPriorityFeePerGas != nil {
 			return errors.New("maxFeePerGas and maxPriorityFeePerGas are not valid before London is active")
 		}
+		// A set code transaction needs EIP-1559 fees.
+		if args.AuthorizationList != nil {
+			return errors.New("authorizationList is not valid before London is active")
+		}
 		// London not active, set gas price.
 		price, err := b.SuggestGasTipCap(ctx)
 		if err != nil {

@@ -508,6 +508,10 @@ func (s *PersonalAccountAPI) SignTransaction(ctx context.Context, args Transacti
 	if args.Nonce == nil {
 		return nil, errors.New("nonce not specified")
 	}
+	// toTransaction needs the set code fields validated and the chain ID set.
+	if err := args.setDefaults(ctx, s.b, false); err != nil {
+		return nil, err
+	}
 	// Before actually signing the transaction, ensure the transaction fee is reasonable.
 	tx := args.toTransaction()
 	if err := checkTxFee(tx.GasPrice(), tx.Gas(), s.b.RPCTxFeeCap()); err != nil {

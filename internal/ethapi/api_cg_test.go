@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math/big"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -290,5 +291,53 @@ func TestSetCodeCall_CG(t *testing.T) {
 	}
 	if _, err := api.EstimateGas(context.Background(), withAuth, &latest, nil); !errors.Is(err, core.ErrTxTypeNotSupported) {
 		t.Fatalf("eth_estimateGas without EIP-7702: have %v, want %v", err, core.ErrTxTypeNotSupported)
+	}
+}
+
+// TestPersonalSignSetCodeArgs_CG checks that personal_signTransaction validates
+// set code transaction arguments before it builds the transaction, instead of
+// crashing on a missing "to" or EIP-1559 fees.
+func TestPersonalSignSetCodeArgs_CG(t *testing.T) {
+	t.Parallel()
+	config := *tests.Forks["ETC_Wasp"].(*coregeth.CoreGethChainConfig)
+	genesis := &genesisT.Genesis{Config: &config, Alloc: genesisT.GenesisAlloc{}}
+	b := newTestBackend(t, 1, genesis, ethash.NewFaker(), func(i int, b *core.BlockGen) {})
+	api := NewPersonalAccountAPI(b, new(AddrLocker))
+	var (
+		to    = common.Address{0x01}
+		gas   = hexutil.Uint64(100000)
+		nonce = hexutil.Uint64(0)
+		fee   = (*hexutil.Big)(big.NewInt(1))
+		input = hexutil.Bytes{0x01}
+		auth  = []types.SetCodeAuthorization{{Address: common.Address{0xbb}}}
+	)
+	for _, tc := range []struct {
+		name string
+		args TransactionArgs
+		want string
+	}{
+		{"no to", TransactionArgs{From: &b.acc.Address, Gas: &gas, Nonce: &nonce, MaxFeePerGas: fee, MaxPriorityFeePerGas: fee, Input: &input, AuthorizationList: auth},
+			`"to" field is missing`},
+		{"gas price", TransactionArgs{From: &b.acc.Address, To: &to, Gas: &gas, Nonce: &nonce, GasPrice: fee, AuthorizationList: auth},
+			"both gasPrice and authorizationList specified"},
+	} {
+		if _, err := api.SignTransaction(context.Background(), tc.args, ""); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: have %v, want an error containing %q", tc.name, err, tc.want)
+		}
+	}
+}
+
+// TestSetFeeDefaultsSetCodePreLondon_CG checks that an authorization list is
+// rejected before EIP-1559, instead of producing a set code transaction
+// without fees.
+func TestSetFeeDefaultsSetCodePreLondon_CG(t *testing.T) {
+	b := newBackendMock()
+	if err := b.setFork("legacy"); err != nil {
+		t.Fatal(err)
+	}
+	args := &TransactionArgs{AuthorizationList: []types.SetCodeAuthorization{{Address: common.Address{0xbb}}}}
+	want := "authorizationList is not valid before London is active"
+	if err := args.setFeeDefaults(context.Background(), b); err == nil || err.Error() != want {
+		t.Fatalf("have %v, want %q", err, want)
 	}
 }

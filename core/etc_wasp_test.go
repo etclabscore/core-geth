@@ -412,6 +412,99 @@ func TestETCWaspSelfDestruct(t *testing.T) {
 	}
 }
 
+// TestETCWaspSetCodeSelfDestruct checks EIP-7702 together with EIP-6780. An
+// authority delegated to code that self-destructs keeps its nonce and its
+// delegation, and only loses its balance. This holds both for an authority
+// that did not exist before the transaction and for a pre-existing one.
+func TestETCWaspSetCodeSelfDestruct(t *testing.T) {
+	var (
+		config         = etcWaspTestChainConfig(0)
+		engine         = ethash.NewFaker()
+		senderKey, _   = crypto.HexToECDSA("b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
+		newAuthKey, _  = crypto.HexToECDSA("8a1f9a8f95be41cd7ccb6168179afb4504aefe388d1e14474d32c45c72ce7b7a")
+		oldAuthKey, _  = crypto.HexToECDSA("49a7b37aa6f6645917e7b807e9d1c00d4fa71f18343b0d4122a4d2df64dd6fee")
+		sender         = crypto.PubkeyToAddress(senderKey.PublicKey)
+		newAuth        = crypto.PubkeyToAddress(newAuthKey.PublicKey)
+		oldAuth        = crypto.PubkeyToAddress(oldAuthKey.PublicKey)
+		beneficiary    = common.HexToAddress("0x000000000000000000000000000000000000bbbb")
+		destructor     = common.HexToAddress("0x000000000000000000000000000000000000dddd")
+		oldAuthBalance = int64(5000)
+		value          = int64(1000)
+		gspec          = &genesisT.Genesis{
+			Config: config,
+			Alloc: genesisT.GenesisAlloc{
+				sender:      {Balance: big.NewInt(vars.Ether)},
+				oldAuth:     {Balance: big.NewInt(oldAuthBalance), Nonce: 3},
+				beneficiary: {Balance: big.NewInt(1)},
+				destructor:  {Code: selfdestructCode(beneficiary)},
+			},
+		}
+		auths = map[common.Address]types.SetCodeAuthorization{}
+	)
+	for _, a := range []struct {
+		key   *ecdsa.PrivateKey
+		nonce uint64
+	}{
+		{newAuthKey, 0},
+		{oldAuthKey, 3},
+	} {
+		auth, err := types.SignSetCode(a.key, types.SetCodeAuthorization{
+			ChainID: *uint256.MustFromBig(config.GetChainID()),
+			Address: destructor,
+			Nonce:   a.nonce,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		auths[crypto.PubkeyToAddress(a.key.PublicKey)] = auth
+	}
+	if _, ok := gspec.Alloc[newAuth]; ok {
+		t.Fatal("new authority must not exist at genesis")
+	}
+
+	_, blocks, _ := GenerateChainWithGenesis(gspec, engine, 1, func(i int, b *BlockGen) {
+		for _, authority := range []common.Address{newAuth, oldAuth} {
+			to := authority
+			b.AddTx(types.MustSignNewTx(senderKey, b.Signer(), &types.SetCodeTx{
+				ChainID:   uint256.MustFromBig(config.GetChainID()),
+				Nonce:     b.TxNonce(sender),
+				To:        to,
+				Value:     uint256.NewInt(uint64(value)),
+				Gas:       200000,
+				GasFeeCap: uint256.NewInt(1),
+				GasTipCap: uint256.NewInt(1),
+				AuthList:  []types.SetCodeAuthorization{auths[authority]},
+			}))
+		}
+	})
+	chain, err := NewBlockChain(rawdb.NewMemoryDatabase(), nil, gspec, nil, engine, vm.Config{}, nil, nil)
+	if err != nil {
+		t.Fatalf("failed to create tester chain: %v", err)
+	}
+	defer chain.Stop()
+	if n, err := chain.InsertChain(blocks); err != nil {
+		t.Fatalf("block %d: failed to insert into chain: %v", n, err)
+	}
+	statedb, _ := chain.State()
+	for _, authority := range []common.Address{newAuth, oldAuth} {
+		if !statedb.Exist(authority) {
+			t.Fatalf("authority %x was deleted", authority)
+		}
+		if have, want := statedb.GetNonce(authority), auths[authority].Nonce+1; have != want {
+			t.Errorf("authority %x: nonce %d, want %d", authority, have, want)
+		}
+		if have, want := statedb.GetCode(authority), types.AddressToDelegation(destructor); !bytes.Equal(have, want) {
+			t.Errorf("authority %x: code %x, want %x", authority, have, want)
+		}
+		if have := statedb.GetBalance(authority); !have.IsZero() {
+			t.Errorf("authority %x: balance %v, want 0", authority, have)
+		}
+	}
+	if have, want := statedb.GetBalance(beneficiary), uint256.NewInt(uint64(1+2*value+oldAuthBalance)); have.Cmp(want) != 0 {
+		t.Errorf("beneficiary balance %v, want %v", have, want)
+	}
+}
+
 // TestETCWaspDelegationWarming checks that the target of a delegation
 // designator in the recipient's code is warmed only when EIP-7702 is active.
 // On ETC, contracts deployed before EIP-3541 can start with 0xef0100, and
@@ -447,4 +540,89 @@ func TestETCWaspDelegationWarming(t *testing.T) {
 			t.Errorf("EIP-7702 at block %d: target warm %v, want %v", tt.fork, have, tt.warm)
 		}
 	}
+}
+
+// TestETCWaspInvalidAuthorizations checks that invalid authorizations are
+// skipped without failing the transaction: one with the wrong chain ID, one
+// with a nonce ahead of the authority's, and one with s > secp256k1n/2. The
+// valid authorization in the same list is applied.
+func TestETCWaspInvalidAuthorizations(t *testing.T) {
+	var (
+		config      = etcWaspTestChainConfig(0)
+		engine      = ethash.NewFaker()
+		senderKey   = mustKey(t, "b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
+		wrongIDKey  = mustKey(t, "8a1f9a8f95be41cd7ccb6168179afb4504aefe388d1e14474d32c45c72ce7b7a")
+		aheadKey    = mustKey(t, "49a7b37aa6f6645917e7b807e9d1c00d4fa71f18343b0d4122a4d2df64dd6fee")
+		highSKey    = mustKey(t, "0202020202020202020202020202020202020202020202020202020202020202")
+		validKey    = mustKey(t, "0303030303030303030303030303030303030303030303030303030303030303")
+		sender      = crypto.PubkeyToAddress(senderKey.PublicKey)
+		target      = common.HexToAddress("0x000000000000000000000000000000000000aaaa")
+		chainID     = *uint256.MustFromBig(config.GetChainID())
+		authorities = map[string]common.Address{}
+		alloc       = genesisT.GenesisAlloc{sender: {Balance: big.NewInt(vars.Ether)}}
+	)
+	for name, key := range map[string]*ecdsa.PrivateKey{"wrong chain id": wrongIDKey, "nonce ahead": aheadKey, "high s": highSKey, "valid": validKey} {
+		authorities[name] = crypto.PubkeyToAddress(key.PublicKey)
+		alloc[authorities[name]] = genesisT.GenesisAccount{Balance: big.NewInt(1)}
+	}
+	sign := func(key *ecdsa.PrivateKey, auth types.SetCodeAuthorization) types.SetCodeAuthorization {
+		signed, err := types.SignSetCode(key, auth)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return signed
+	}
+	// The same signature with s replaced by secp256k1n - s recovers the same
+	// address, but is not allowed.
+	highS := sign(highSKey, types.SetCodeAuthorization{ChainID: chainID, Address: target})
+	highS.S.Sub(uint256.MustFromBig(crypto.S256().Params().N), &highS.S)
+	highS.V ^= 1
+	authList := []types.SetCodeAuthorization{
+		sign(wrongIDKey, types.SetCodeAuthorization{ChainID: *uint256.NewInt(1), Address: target}),
+		sign(aheadKey, types.SetCodeAuthorization{ChainID: chainID, Address: target, Nonce: 1}),
+		highS,
+		sign(validKey, types.SetCodeAuthorization{ChainID: chainID, Address: target}),
+	}
+	gspec := &genesisT.Genesis{Config: config, Alloc: alloc}
+	_, blocks, receipts := GenerateChainWithGenesis(gspec, engine, 1, func(i int, b *BlockGen) {
+		b.AddTx(types.MustSignNewTx(senderKey, b.Signer(), &types.SetCodeTx{
+			ChainID:   &chainID,
+			Nonce:     0,
+			To:        target,
+			Gas:       200000,
+			GasFeeCap: uint256.NewInt(1),
+			GasTipCap: uint256.NewInt(1),
+			AuthList:  authList,
+		}))
+	})
+	if receipts[0][0].Status != types.ReceiptStatusSuccessful {
+		t.Fatalf("transaction failed")
+	}
+	chain, err := NewBlockChain(rawdb.NewMemoryDatabase(), nil, gspec, nil, engine, vm.Config{}, nil, nil)
+	if err != nil {
+		t.Fatalf("failed to create tester chain: %v", err)
+	}
+	defer chain.Stop()
+	if n, err := chain.InsertChain(blocks); err != nil {
+		t.Fatalf("block %d: failed to insert into chain: %v", n, err)
+	}
+	statedb, _ := chain.State()
+	for name, authority := range authorities {
+		nonce, code := statedb.GetNonce(authority), statedb.GetCode(authority)
+		if name == "valid" {
+			if nonce != 1 || !bytes.Equal(code, types.AddressToDelegation(target)) {
+				t.Errorf("%s: nonce %d, code %x, want nonce 1 and a delegation to %x", name, nonce, code, target)
+			}
+		} else if nonce != 0 || len(code) != 0 {
+			t.Errorf("%s: nonce %d, code %x, want an untouched account", name, nonce, code)
+		}
+	}
+}
+
+func mustKey(t *testing.T, hex string) *ecdsa.PrivateKey {
+	key, err := crypto.HexToECDSA(hex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
 }

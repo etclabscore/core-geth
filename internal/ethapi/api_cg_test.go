@@ -341,3 +341,47 @@ func TestSetFeeDefaultsSetCodePreLondon_CG(t *testing.T) {
 		t.Fatalf("have %v, want %q", err, want)
 	}
 }
+
+// TestSetFeeDefaultsZeroBaseFee_CG checks that zero fees are accepted when the
+// next base fee is 0, as on ETC Wasp, and still refused when it is not.
+func TestSetFeeDefaultsZeroBaseFee_CG(t *testing.T) {
+	zero := (*hexutil.Big)(big.NewInt(0))
+	wasp := &backendMock{
+		current: &types.Header{Number: big.NewInt(10), GasLimit: 8_000_000, GasUsed: 8_000_000, BaseFee: new(big.Int)},
+		config:  tests.Forks["ETC_Wasp"],
+	}
+	london := newBackendMock()
+	if err := london.setFork("london"); err != nil {
+		t.Fatal(err)
+	}
+	// Wasp scheduled at block 12: before it, CalcBaseFee already returns the
+	// initial base fee of 0, but the next block is not an EIP-1559 block yet.
+	scheduled := *tests.Forks["ETC_Wasp"].(*coregeth.CoreGethChainConfig)
+	scheduled.EIP1559FBlock = big.NewInt(12)
+	preWasp := &backendMock{current: &types.Header{Number: big.NewInt(10), GasLimit: 8_000_000}, config: &scheduled}
+	lastPreWasp := &backendMock{current: &types.Header{Number: big.NewInt(11), GasLimit: 8_000_000}, config: &scheduled}
+	for _, tc := range []struct {
+		name string
+		b    *backendMock
+		args TransactionArgs
+		want string
+	}{
+		{"gas price, zero base fee", wasp, TransactionArgs{GasPrice: zero}, ""},
+		{"1559 fees, zero base fee", wasp, TransactionArgs{MaxFeePerGas: zero, MaxPriorityFeePerGas: zero}, ""},
+		{"gas price, positive base fee", london, TransactionArgs{GasPrice: zero}, "gasPrice must be non-zero after london fork"},
+		{"1559 fees, positive base fee", london, TransactionArgs{MaxFeePerGas: zero, MaxPriorityFeePerGas: zero}, "maxFeePerGas must be non-zero"},
+		{"1559 fees, two blocks before Wasp", preWasp, TransactionArgs{MaxFeePerGas: zero, MaxPriorityFeePerGas: zero}, "maxFeePerGas must be non-zero"},
+		{"1559 fees, block before Wasp", lastPreWasp, TransactionArgs{MaxFeePerGas: zero, MaxPriorityFeePerGas: zero}, ""},
+	} {
+		err := tc.args.setFeeDefaults(context.Background(), tc.b)
+		if tc.want == "" {
+			if err != nil {
+				t.Errorf("%s: unexpected error: %v", tc.name, err)
+			}
+			continue
+		}
+		if err == nil || err.Error() != tc.want {
+			t.Errorf("%s: have %v, want %q", tc.name, err, tc.want)
+		}
+	}
+}

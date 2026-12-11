@@ -27,6 +27,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/common/math"
+	"github.com/ethereum/go-ethereum/consensus/misc/eip1559"
 	"github.com/ethereum/go-ethereum/consensus/misc/eip4844"
 	"github.com/ethereum/go-ethereum/core"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -221,7 +222,7 @@ func (args *TransactionArgs) setFeeDefaults(ctx context.Context, b Backend) erro
 	eip1559ParamsSet := args.MaxFeePerGas != nil && args.MaxPriorityFeePerGas != nil
 	// Sanity check the EIP-1559 fee parameters if present.
 	if args.GasPrice == nil && eip1559ParamsSet {
-		if args.MaxFeePerGas.ToInt().Sign() == 0 {
+		if args.MaxFeePerGas.ToInt().Sign() == 0 && !nextBaseFeeZero(b, head) {
 			return errors.New("maxFeePerGas must be non-zero")
 		}
 		if args.MaxFeePerGas.ToInt().Cmp(args.MaxPriorityFeePerGas.ToInt()) < 0 {
@@ -234,7 +235,7 @@ func (args *TransactionArgs) setFeeDefaults(ctx context.Context, b Backend) erro
 	isEIP1559 := b.ChainConfig().IsEnabled(b.ChainConfig().GetEIP1559Transition, head.Number)
 	if args.GasPrice != nil && !eip1559ParamsSet {
 		// Zero gas-price is not allowed after London fork
-		if args.GasPrice.ToInt().Sign() == 0 && isEIP1559 {
+		if args.GasPrice.ToInt().Sign() == 0 && isEIP1559 && !nextBaseFeeZero(b, head) {
 			return errors.New("gasPrice must be non-zero after london fork")
 		}
 		return nil // No need to set anything, user already set GasPrice
@@ -262,6 +263,16 @@ func (args *TransactionArgs) setFeeDefaults(ctx context.Context, b Backend) erro
 		args.GasPrice = (*hexutil.Big)(price)
 	}
 	return nil
+}
+
+// nextBaseFeeZero reports whether the block after head has EIP-1559 active
+// and a base fee of 0.
+func nextBaseFeeZero(b Backend, head *types.Header) bool {
+	cfg := b.ChainConfig()
+	if !cfg.IsEnabled(cfg.GetEIP1559Transition, new(big.Int).Add(head.Number, common.Big1)) {
+		return false
+	}
+	return eip1559.CalcBaseFee(cfg, head).Sign() == 0
 }
 
 // setCancunFeeDefaults fills in reasonable default fee values for unspecified fields.

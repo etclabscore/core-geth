@@ -24,8 +24,10 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/params/types/coregeth"
 	"github.com/ethereum/go-ethereum/params/vars"
 	"github.com/ethereum/go-ethereum/rlp"
+	"github.com/holiman/uint256"
 )
 
 func TestEIP155Signing(t *testing.T) {
@@ -186,5 +188,66 @@ func createTestLegacyTxInner() *LegacyTx {
 		Gas:      vars.TxGas,
 		GasPrice: big.NewInt(vars.GWei),
 		Data:     nil,
+	}
+}
+
+// TestConfigSignerTxTypes checks that MakeSigner and LatestSigner accept the
+// typed transactions of the EIPs enabled in a core-geth config, and only
+// those. The config enables EIP-2930, EIP-1559 and EIP-7702 (at block 10)
+// without EIP-4844, as planned for Ethereum Classic:
+// https://github.com/orgs/ethereumclassic/discussions/593
+func TestConfigSignerTxTypes(t *testing.T) {
+	chainID := big.NewInt(61)
+	config := &coregeth.CoreGethChainConfig{
+		ChainID:       chainID,
+		EIP2FBlock:    big.NewInt(0),
+		EIP155Block:   big.NewInt(0),
+		EIP2930FBlock: big.NewInt(0),
+		EIP1559FBlock: big.NewInt(0),
+		EIP7702FBlock: big.NewInt(10),
+	}
+	key, _ := crypto.GenerateKey()
+	addr := crypto.PubkeyToAddress(key.PublicKey)
+	u256ID := uint256.MustFromBig(chainID)
+	one := uint256.NewInt(1)
+
+	// Sign one transaction of each type with a signer that knows all of them.
+	txs := map[byte]*Transaction{
+		LegacyTxType:     MustSignNewTx(key, LatestSignerForChainID(chainID), &LegacyTx{To: &addr, Gas: 21000, GasPrice: big.NewInt(1), Value: big.NewInt(1)}),
+		AccessListTxType: MustSignNewTx(key, LatestSignerForChainID(chainID), &AccessListTx{ChainID: chainID, To: &addr, Gas: 21000, GasPrice: big.NewInt(1), Value: big.NewInt(1)}),
+		DynamicFeeTxType: MustSignNewTx(key, LatestSignerForChainID(chainID), &DynamicFeeTx{ChainID: chainID, To: &addr, Gas: 21000, GasTipCap: big.NewInt(1), GasFeeCap: big.NewInt(1), Value: big.NewInt(1)}),
+		BlobTxType:       MustSignNewTx(key, LatestSignerForChainID(chainID), &BlobTx{ChainID: u256ID, To: addr, Gas: 21000, GasTipCap: one, GasFeeCap: one, Value: one, BlobFeeCap: one, BlobHashes: []common.Hash{{0x01}}}),
+		SetCodeTxType:    MustSignNewTx(key, LatestSignerForChainID(chainID), &SetCodeTx{ChainID: u256ID, To: addr, Gas: 21000, GasTipCap: one, GasFeeCap: one, Value: one, AuthList: []SetCodeAuthorization{{ChainID: *u256ID, Address: addr}}}),
+	}
+	tests := []struct {
+		name   string
+		signer Signer
+		accept []byte
+		reject []byte
+	}{
+		{"before 7702", MakeSigner(config, big.NewInt(9), 0), []byte{LegacyTxType, AccessListTxType, DynamicFeeTxType}, []byte{BlobTxType, SetCodeTxType}},
+		{"after 7702", MakeSigner(config, big.NewInt(10), 0), []byte{LegacyTxType, AccessListTxType, DynamicFeeTxType, SetCodeTxType}, []byte{BlobTxType}},
+		{"latest", LatestSigner(config), []byte{LegacyTxType, AccessListTxType, DynamicFeeTxType, SetCodeTxType}, []byte{BlobTxType}},
+	}
+	for _, test := range tests {
+		for _, typ := range test.accept {
+			from, err := test.signer.Sender(txs[typ])
+			if err != nil {
+				t.Errorf("%s: type %d rejected: %v", test.name, typ, err)
+			} else if from != addr {
+				t.Errorf("%s: type %d wrong sender %x", test.name, typ, from)
+			}
+		}
+		for _, typ := range test.reject {
+			if _, err := test.signer.Sender(txs[typ]); !errors.Is(err, ErrTxTypeNotSupported) {
+				t.Errorf("%s: type %d: have error %v, want %v", test.name, typ, err, ErrTxTypeNotSupported)
+			}
+			if _, _, _, err := test.signer.SignatureValues(txs[typ], make([]byte, 65)); !errors.Is(err, ErrTxTypeNotSupported) {
+				t.Errorf("%s: type %d signing: have error %v, want %v", test.name, typ, err, ErrTxTypeNotSupported)
+			}
+		}
+	}
+	if MakeSigner(config, big.NewInt(9), 0).Equal(MakeSigner(config, big.NewInt(10), 0)) {
+		t.Error("signers before and after 7702 should differ")
 	}
 }

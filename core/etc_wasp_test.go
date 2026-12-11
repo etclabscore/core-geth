@@ -19,6 +19,7 @@ package core
 import (
 	"bytes"
 	"crypto/ecdsa"
+	"errors"
 	"math/big"
 	"strings"
 	"testing"
@@ -328,6 +329,89 @@ func TestETCWaspNoBaseFeeOpcode(t *testing.T) {
 	config.EIP3198FBlock = big.NewInt(0)
 	if receipt := run(config)[0]; receipt.Status != types.ReceiptStatusSuccessful {
 		t.Fatalf("BASEFEE failed with EIP-3198 enabled")
+	}
+}
+
+// TestETCWaspBlobTxRejected checks that a block containing a type 3
+// transaction is rejected, because the Wasp signer only accepts types
+// 0, 1, 2 and 4.
+func TestETCWaspBlobTxRejected(t *testing.T) {
+	var (
+		config = etcWaspTestChainConfig(0)
+		engine = ethash.NewFaker()
+		key, _ = crypto.HexToECDSA("b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
+		addr   = crypto.PubkeyToAddress(key.PublicKey)
+		gspec  = &genesisT.Genesis{
+			Config: config,
+			Alloc:  genesisT.GenesisAlloc{addr: {Balance: big.NewInt(vars.Ether)}},
+		}
+	)
+	// Sign with a signer that accepts every type, and leave the blob hashes
+	// empty so that the block body checks pass and the transaction type is
+	// what makes the block invalid.
+	tx := types.MustSignNewTx(key, types.LatestSignerForChainID(config.GetChainID()), &types.BlobTx{
+		ChainID:    uint256.MustFromBig(config.GetChainID()),
+		Nonce:      0,
+		To:         common.HexToAddress("0x000000000000000000000000000000000000aaaa"),
+		Gas:        100000,
+		GasFeeCap:  uint256.NewInt(1),
+		GasTipCap:  uint256.NewInt(1),
+		BlobFeeCap: uint256.NewInt(1),
+	})
+	_, blocks, _ := GenerateChainWithGenesis(gspec, engine, 1, func(i int, b *BlockGen) {
+		b.AddUncheckedTx(tx)
+	})
+	chain, err := NewBlockChain(rawdb.NewMemoryDatabase(), nil, gspec, nil, engine, vm.Config{}, nil, nil)
+	if err != nil {
+		t.Fatalf("failed to create tester chain: %v", err)
+	}
+	defer chain.Stop()
+	if _, err := chain.InsertChain(blocks); !errors.Is(err, types.ErrTxTypeNotSupported) {
+		t.Fatalf("have %v, want %v", err, types.ErrTxTypeNotSupported)
+	}
+}
+
+// TestETCWaspSetCodeTxBeforeFork checks that a block with a type 4
+// transaction is rejected before EIP-7702 activates, even with EIP-1559
+// already active.
+func TestETCWaspSetCodeTxBeforeFork(t *testing.T) {
+	var (
+		config = etcWaspTestChainConfig(0)
+		engine = ethash.NewFaker()
+		key, _ = crypto.HexToECDSA("b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
+		addr   = crypto.PubkeyToAddress(key.PublicKey)
+		gspec  = &genesisT.Genesis{
+			Config: config,
+			Alloc:  genesisT.GenesisAlloc{addr: {Balance: big.NewInt(vars.Ether)}},
+		}
+		chainID = *uint256.MustFromBig(config.GetChainID())
+	)
+	config.EIP7702FBlock = big.NewInt(2)
+	auth, err := types.SignSetCode(key, types.SetCodeAuthorization{ChainID: chainID, Address: common.HexToAddress("0x000000000000000000000000000000000000aaaa"), Nonce: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Sign with a signer that accepts every type, so that the block is built
+	// and the transaction type is what makes it invalid.
+	tx := types.MustSignNewTx(key, types.LatestSignerForChainID(config.GetChainID()), &types.SetCodeTx{
+		ChainID:   &chainID,
+		Nonce:     0,
+		To:        common.HexToAddress("0x000000000000000000000000000000000000aaaa"),
+		Gas:       100000,
+		GasFeeCap: uint256.NewInt(1),
+		GasTipCap: uint256.NewInt(1),
+		AuthList:  []types.SetCodeAuthorization{auth},
+	})
+	_, blocks, _ := GenerateChainWithGenesis(gspec, engine, 1, func(i int, b *BlockGen) {
+		b.AddUncheckedTx(tx)
+	})
+	chain, err := NewBlockChain(rawdb.NewMemoryDatabase(), nil, gspec, nil, engine, vm.Config{}, nil, nil)
+	if err != nil {
+		t.Fatalf("failed to create tester chain: %v", err)
+	}
+	defer chain.Stop()
+	if _, err := chain.InsertChain(blocks); !errors.Is(err, types.ErrTxTypeNotSupported) {
+		t.Fatalf("have %v, want %v", err, types.ErrTxTypeNotSupported)
 	}
 }
 

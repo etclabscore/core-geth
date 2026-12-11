@@ -33,16 +33,19 @@ import (
 )
 
 // TestETCTestConfigs checks the Ethereum Classic test configurations through
-// the configurator API: every transition of params.ClassicChainConfig is at
-// block 0, at block 5 or absent, as the network name says.
+// the configurator API: every transition of params.ClassicChainConfig, with
+// the forks of etcUnscheduledForks scheduled, is at block 0, at block 5 or
+// absent, as the network name says.
 func TestETCTestConfigs(t *testing.T) {
 	if os.Getenv(CG_CHAINCONFIG_CONSENSUS_EQ_CLIQUE) != "" {
 		t.Skip("the Ethash transitions are not defined for Clique")
 	}
-	if got, want := len(etcTestConfigs()), 2*len(etcForks)-1; got != want {
+	forks := len(etcForks) + len(etcUnscheduledForks)
+	if got, want := len(etcTestConfigs()), 2*forks-1; got != want {
 		t.Fatalf("have %d configurations, want %d", got, want)
 	}
-	classicFns, names := confp.Transitions(params.ClassicChainConfig)
+	classic, blocks := etcScheduledClassic()
+	classicFns, names := confp.Transitions(classic)
 	check := func(network string, from, to uint64) {
 		config, ok := Forks[ETCForkPrefix+network]
 		if !ok {
@@ -74,14 +77,22 @@ func TestETCTestConfigs(t *testing.T) {
 			}
 		}
 	}
-	var prev uint64
-	for i, f := range etcForks {
-		at := *f.activation(params.ClassicChainConfig)
-		check(f.name, at, at)
+	var (
+		prev     uint64
+		prevName string
+	)
+	next := func(i int, name string, at uint64) {
+		check(name, at, at)
 		if i > 0 {
-			check(etcForks[i-1].name+"To"+f.name+"At5", prev, at)
+			check(prevName+"To"+name+"At5", prev, at)
 		}
-		prev = at
+		prev, prevName = at, name
+	}
+	for i, f := range etcForks {
+		next(i, f.name, *f.activation(params.ClassicChainConfig))
+	}
+	for i, f := range etcUnscheduledForks {
+		next(len(etcForks)+i, f.name, blocks[i])
 	}
 }
 

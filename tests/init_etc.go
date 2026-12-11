@@ -60,43 +60,94 @@ var etcForks = []etcFork{
 	{"Spiral", (*coregeth.CoreGethChainConfig).GetEIP3855Transition},
 }
 
+// etcUnscheduledFork is a fork of Ethereum Classic that has no activation
+// block on mainnet yet. schedule activates it at block n of a config.
+type etcUnscheduledFork struct {
+	name     string
+	schedule func(c *coregeth.CoreGethChainConfig, n uint64)
+}
+
+// etcUnscheduledForks lists the forks of Ethereum Classic without an
+// activation block on mainnet, in activation order, after those of etcForks.
+var etcUnscheduledForks = []etcUnscheduledFork{
+	{"Wasp", scheduleWasp},
+}
+
+// scheduleWasp activates Wasp at block n: EIP-1559 without EIP-3198, with an
+// elasticity multiplier of 1 and an initial base fee of 0, EIP-6780 and
+// EIP-7702.
+func scheduleWasp(c *coregeth.CoreGethChainConfig, n uint64) {
+	one, zero := uint64(1), uint64(0)
+	c.EIP1559FBlock = new(big.Int).SetUint64(n)
+	c.EIP1559ElasticityMultiplier = &one
+	c.EIP1559InitialBaseFee = &zero
+	c.EIP6780FBlock = new(big.Int).SetUint64(n)
+	c.EIP7702FBlock = new(big.Int).SetUint64(n)
+}
+
+// etcScheduledClassic returns a copy of params.ClassicChainConfig with the
+// forks of etcUnscheduledForks activated one block apart after the last fork
+// of etcForks, and their activation blocks.
+func etcScheduledClassic() (*coregeth.CoreGethChainConfig, []uint64) {
+	c := *params.ClassicChainConfig
+	at := *etcForks[len(etcForks)-1].activation(&c)
+	blocks := make([]uint64, len(etcUnscheduledForks))
+	for i, f := range etcUnscheduledForks {
+		at++
+		f.schedule(&c, at)
+		blocks[i] = at
+	}
+	return &c, blocks
+}
+
 // etcTransitionBlock is the block at which the transition networks of the
 // fixtures activate the second fork.
 const etcTransitionBlock = 5
 
 // etcTestConfigs derives a test configuration from params.ClassicChainConfig
 // for every fork of Ethereum Classic, and for every transition between two
-// consecutive forks at block 5. They are keyed by fixture network name.
+// consecutive forks at block 5. They are keyed by fixture network name. The
+// forks of etcUnscheduledForks are scheduled after the last fork of etcForks
+// (see etcScheduledClassic).
 func etcTestConfigs() map[string]ctypes.ChainConfigurator {
+	classic, blocks := etcScheduledClassic()
 	configs := make(map[string]ctypes.ChainConfigurator)
-	var prev uint64
+	var (
+		prev     uint64
+		prevName string
+	)
+	add := func(i int, name string, at uint64) {
+		configs[name] = rebaseClassic(classic, at, at)
+		if i > 0 {
+			configs[prevName+"To"+name+"At5"] = rebaseClassic(classic, prev, at)
+		}
+		prev, prevName = at, name
+	}
 	for i, f := range etcForks {
 		at := f.activation(params.ClassicChainConfig)
 		if at == nil {
 			panic(fmt.Sprintf("fork %s has no activation in the Classic config", f.name))
 		}
-		configs[f.name] = rebaseClassic(*at, *at)
-		if i > 0 {
-			configs[etcForks[i-1].name+"To"+f.name+"At5"] = rebaseClassic(prev, *at)
-		}
-		prev = *at
+		add(i, f.name, *at)
+	}
+	for i, f := range etcUnscheduledForks {
+		add(len(etcForks)+i, f.name, blocks[i])
 	}
 	return configs
 }
 
-// rebaseClassic copies params.ClassicChainConfig and moves its activation
+// rebaseClassic copies the Classic config classic and moves its activation
 // blocks: those at or below `from` move to block 0, those above `from` and at
 // or below `to` move to block 5, and later ones are removed. With from == to
-// the result is the fork activated at block `from` on mainnet, from genesis on.
+// the result is the fork activated at block `from`, from genesis on.
 //
-// It panics if the Classic config has a time-based activation, which it does
-// not rebase.
+// It panics if classic has a time-based activation, which it does not rebase.
 //
 // ECBP-1100 (MESS) is a fork-choice rule, not part of the execution
 // specification, and is removed. The block hashes the Classic config requires
 // are those of mainnet, and are removed too.
-func rebaseClassic(from, to uint64) *coregeth.CoreGethChainConfig {
-	c := *params.ClassicChainConfig
+func rebaseClassic(classic *coregeth.CoreGethChainConfig, from, to uint64) *coregeth.CoreGethChainConfig {
+	c := *classic
 	c.Ethash = new(ctypes.EthashConfig)
 	c.RequireBlockHashes = nil
 	v := reflect.ValueOf(&c).Elem()

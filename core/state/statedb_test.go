@@ -1210,3 +1210,53 @@ func TestDeleteStorage(t *testing.T) {
 		t.Fatalf("difference found:\nfast: %v\nslow: %v\n", fastRes, slowRes)
 	}
 }
+
+// TestSetCodeRevert checks that reverting an EIP-7702 delegation restores the
+// previous one, and that reverting the first delegation of a new account
+// removes the account.
+func TestSetCodeRevert(t *testing.T) {
+	var (
+		addr   = common.HexToAddress("0x01")
+		fresh  = common.HexToAddress("0x02")
+		first  = types.AddressToDelegation(common.HexToAddress("0xaa"))
+		second = types.AddressToDelegation(common.HexToAddress("0xbb"))
+	)
+	checkFn := func(s *StateDB, want []byte) {
+		t.Helper()
+		if have := s.GetCode(addr); !bytes.Equal(have, want) {
+			t.Fatalf("code: have %x, want %x", have, want)
+		}
+		if have, want := s.GetCodeHash(addr), crypto.Keccak256Hash(want); have != want {
+			t.Fatalf("code hash: have %x, want %x", have, want)
+		}
+	}
+	state, _ := New(types.EmptyRootHash, NewDatabase(rawdb.NewMemoryDatabase()), nil)
+	state.SetNonce(addr, 1)
+	state.SetCode(addr, first)
+	root, _ := state.Commit(0, true)
+	state, _ = New(root, state.db, state.snaps)
+
+	id := state.Snapshot()
+	if prev := state.SetCode(addr, second); !bytes.Equal(prev, first) {
+		t.Fatalf("previous code: have %x, want %x", prev, first)
+	}
+	checkFn(state, second)
+	state.RevertToSnapshot(id)
+	checkFn(state, first)
+
+	// Clearing the delegation is reverted too.
+	id = state.Snapshot()
+	state.SetCode(addr, nil)
+	checkFn(state, nil)
+	state.RevertToSnapshot(id)
+	checkFn(state, first)
+
+	// A new account delegated and then reverted does not exist.
+	id = state.Snapshot()
+	state.SetNonce(fresh, 1)
+	state.SetCode(fresh, first)
+	state.RevertToSnapshot(id)
+	if state.Exist(fresh) {
+		t.Fatal("reverted authority still exists")
+	}
+}

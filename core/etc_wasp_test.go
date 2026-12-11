@@ -1,0 +1,450 @@
+// Copyright 2026 The core-geth Authors
+// This file is part of the core-geth library.
+//
+// The core-geth library is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Lesser General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// The core-geth library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Lesser General Public License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public License
+// along with the core-geth library. If not, see <http://www.gnu.org/licenses/>.
+
+package core
+
+import (
+	"bytes"
+	"crypto/ecdsa"
+	"math/big"
+	"strings"
+	"testing"
+
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/consensus/ethash"
+	"github.com/ethereum/go-ethereum/core/rawdb"
+	"github.com/ethereum/go-ethereum/core/state"
+	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/core/vm"
+	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/params/types/coregeth"
+	"github.com/ethereum/go-ethereum/params/types/genesisT"
+	"github.com/ethereum/go-ethereum/params/vars"
+	"github.com/holiman/uint256"
+)
+
+// These tests cover the ETC Wasp feature set: EIP-1559 without EIP-3198
+// and with the base fee pinned at zero, EIP-6780 and EIP-7702, all activated
+// by block number, and the closed transaction type list {0, 1, 2, 4}.
+// See https://github.com/orgs/ethereumclassic/discussions/593.
+
+// etcWaspTestChainConfig returns an ETC style configuration with the Wasp
+// EIPs activated at the given block. It is built from eip7702TestChainConfig
+// in blockchain_test.go, not from scheduleWasp in tests/init_etc.go, which
+// this package cannot import, and sets the same Wasp values as scheduleWasp.
+func etcWaspTestChainConfig(fork int64) *coregeth.CoreGethChainConfig {
+	one, zero := uint64(1), uint64(0)
+	config := eip7702TestChainConfig()
+	config.EIP1559FBlock = big.NewInt(fork)
+	config.EIP1559ElasticityMultiplier = &one
+	config.EIP1559InitialBaseFee = &zero
+	config.EIP6780FBlock = big.NewInt(fork)
+	config.EIP7702FBlock = big.NewInt(fork)
+	return config
+}
+
+// selfdestructCode returns code that self-destructs to the beneficiary.
+func selfdestructCode(beneficiary common.Address) []byte {
+	return append(append([]byte{byte(vm.PUSH20)}, beneficiary.Bytes()...), byte(vm.SELFDESTRUCT))
+}
+
+// fillBlock fills the block with value transfers: legacy transactions before
+// the fork, type 2 transactions from it.
+func fillBlock(b *BlockGen, key *ecdsa.PrivateKey, fork int64) {
+	var (
+		addr   = crypto.PubkeyToAddress(key.PublicKey)
+		to     = common.HexToAddress("0x000000000000000000000000000000000000aaaa")
+		signer = b.Signer()
+	)
+	for b.Gas() >= vars.TxGas {
+		var txdata types.TxData
+		if b.Number().Int64() < fork {
+			txdata = &types.LegacyTx{Nonce: b.TxNonce(addr), To: &to, Gas: vars.TxGas, GasPrice: big.NewInt(1)}
+		} else {
+			txdata = &types.DynamicFeeTx{Nonce: b.TxNonce(addr), To: &to, Gas: vars.TxGas, GasFeeCap: big.NewInt(1), GasTipCap: big.NewInt(1)}
+		}
+		b.AddTx(types.MustSignNewTx(key, signer, txdata))
+	}
+}
+
+// TestETCWaspBaseFee checks that the base fee is zero from the fork block on,
+// with full blocks, and that the gas limit does not double at the fork.
+func TestETCWaspBaseFee(t *testing.T) {
+	const fork = 2
+	var (
+		config   = etcWaspTestChainConfig(fork)
+		engine   = ethash.NewFaker()
+		key, _   = crypto.HexToECDSA("b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
+		addr     = crypto.PubkeyToAddress(key.PublicKey)
+		gasLimit = uint64(20 * vars.TxGas)
+		gspec    = &genesisT.Genesis{
+			Config:   config,
+			GasLimit: gasLimit,
+			Alloc:    genesisT.GenesisAlloc{addr: {Balance: big.NewInt(vars.Ether)}},
+		}
+	)
+	_, blocks, _ := GenerateChainWithGenesis(gspec, engine, 5, func(i int, b *BlockGen) {
+		fillBlock(b, key, fork)
+	})
+	for _, block := range blocks {
+		n := block.NumberU64()
+		if block.GasLimit() != gasLimit {
+			t.Errorf("block %d: gas limit %d, want %d", n, block.GasLimit(), gasLimit)
+		}
+		if block.GasUsed() != block.GasLimit() {
+			t.Errorf("block %d: not full, gas used %d of %d", n, block.GasUsed(), block.GasLimit())
+		}
+		if n < fork {
+			if block.BaseFee() != nil {
+				t.Errorf("block %d: base fee %v before the fork", n, block.BaseFee())
+			}
+		} else if block.BaseFee() == nil || block.BaseFee().Sign() != 0 {
+			t.Errorf("block %d: base fee %v, want 0", n, block.BaseFee())
+		}
+	}
+	chain, err := NewBlockChain(rawdb.NewMemoryDatabase(), nil, gspec, nil, engine, vm.Config{}, nil, nil)
+	if err != nil {
+		t.Fatalf("failed to create tester chain: %v", err)
+	}
+	defer chain.Stop()
+	if n, err := chain.InsertChain(blocks); err != nil {
+		t.Fatalf("block %d: failed to insert into chain: %v", n, err)
+	}
+}
+
+// TestETCWaspFeeAccounting checks that with a base fee of 0 nothing is
+// burned: the sender pays the effective tip for the gas used, and the
+// coinbase receives all of it. A tip of 0 makes the transaction free.
+func TestETCWaspFeeAccounting(t *testing.T) {
+	var (
+		sender   = common.HexToAddress("0x71562b71999873DB5b286dF957af199Ec94617F7")
+		coinbase = common.HexToAddress("0x000000000000000000000000000000000000c0ff")
+		to       = common.HexToAddress("0x000000000000000000000000000000000000aaaa")
+	)
+	for _, tt := range []struct {
+		feeCap, tip int64
+	}{
+		{feeCap: 3, tip: 2},
+		{feeCap: 3, tip: 0},
+	} {
+		statedb, _ := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+		statedb.SetBalance(sender, uint256.NewInt(vars.Ether))
+
+		header := &types.Header{Number: big.NewInt(0), Difficulty: big.NewInt(1), GasLimit: 1000000, BaseFee: new(big.Int), Coinbase: coinbase}
+		// The effective gas price is min(feeCap, baseFee + tip) = tip.
+		msg := &Message{From: sender, To: &to, Value: new(big.Int), GasLimit: 100000, GasPrice: big.NewInt(tt.tip), GasFeeCap: big.NewInt(tt.feeCap), GasTipCap: big.NewInt(tt.tip)}
+		evm := vm.NewEVM(NewEVMBlockContext(header, nil, &coinbase), NewEVMTxContext(msg), statedb, etcWaspTestChainConfig(0), vm.Config{})
+		res, err := ApplyMessage(evm, msg, new(GasPool).AddGas(header.GasLimit))
+		if err != nil {
+			t.Fatalf("tip %d: %v", tt.tip, err)
+		}
+		fee := uint256.NewInt(res.UsedGas * uint64(tt.tip))
+		if have := statedb.GetBalance(coinbase); have.Cmp(fee) != 0 {
+			t.Errorf("tip %d: coinbase balance %v, want %v", tt.tip, have, fee)
+		}
+		if have, want := statedb.GetBalance(sender), new(uint256.Int).Sub(uint256.NewInt(vars.Ether), fee); have.Cmp(want) != 0 {
+			t.Errorf("tip %d: sender balance %v, want %v", tt.tip, have, want)
+		}
+	}
+}
+
+// TestETCWaspDesignatorCallBeforeFork checks that CALL, DELEGATECALL and
+// STATICCALL follow a delegation designator only when EIP-7702 is active. On
+// ETC, contracts deployed before EIP-3541 can start with 0xef0100. Before
+// EIP-7702 that code is an ordinary contract whose first byte is invalid, so
+// the call fails instead of running the code of the address it names.
+func TestETCWaspDesignatorCallBeforeFork(t *testing.T) {
+	var (
+		sender   = common.HexToAddress("0x71562b71999873DB5b286dF957af199Ec94617F7")
+		target   = common.HexToAddress("0x000000000000000000000000000000000000aaaa")
+		contract = common.HexToAddress("0x000000000000000000000000000000000000ef01")
+		caller   = common.HexToAddress("0x000000000000000000000000000000000000cccc")
+		ops      = []vm.OpCode{vm.CALL, vm.DELEGATECALL, vm.STATICCALL}
+		code     []byte
+	)
+	// For each call: success flag -> slot 2i, returned word -> slot 2i+1. Each
+	// call returns into its own memory word, and forwards a fixed amount of
+	// gas, so that a failing call does not consume the gas of the next ones.
+	for i, op := range ops {
+		ret := byte(32 * i)
+		code = append(code, byte(vm.PUSH1), 32, byte(vm.PUSH1), ret, byte(vm.PUSH1), 0, byte(vm.PUSH1), 0)
+		if op == vm.CALL {
+			code = append(code, byte(vm.PUSH1), 0)
+		}
+		code = append(code, byte(vm.PUSH20))
+		code = append(code, contract.Bytes()...)
+		code = append(code, byte(vm.PUSH3), 0x01, 0x00, 0x00, byte(op))
+		code = append(code, byte(vm.PUSH1), byte(2*i), byte(vm.SSTORE))
+		code = append(code, byte(vm.PUSH1), ret, byte(vm.MLOAD), byte(vm.PUSH1), byte(2*i+1), byte(vm.SSTORE))
+	}
+	// The target returns the word 42.
+	targetCode := []byte{byte(vm.PUSH1), 42, byte(vm.PUSH1), 0, byte(vm.MSTORE), byte(vm.PUSH1), 32, byte(vm.PUSH1), 0, byte(vm.RETURN)}
+
+	for _, tt := range []struct {
+		fork   int64
+		result int64
+	}{
+		{fork: 1, result: 0},
+		{fork: 0, result: 42},
+	} {
+		config := etcWaspTestChainConfig(0)
+		config.EIP7702FBlock = big.NewInt(tt.fork)
+		statedb, _ := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+		statedb.SetBalance(sender, uint256.NewInt(vars.Ether))
+		statedb.SetCode(contract, types.AddressToDelegation(target))
+		statedb.SetCode(target, targetCode)
+		statedb.SetCode(caller, code)
+
+		header := &types.Header{Number: big.NewInt(0), Difficulty: big.NewInt(1), GasLimit: 1000000, BaseFee: new(big.Int)}
+		msg := &Message{From: sender, To: &caller, Value: new(big.Int), GasLimit: 1000000, GasPrice: new(big.Int), GasFeeCap: new(big.Int), GasTipCap: new(big.Int)}
+		evm := vm.NewEVM(NewEVMBlockContext(header, nil, &common.Address{}), NewEVMTxContext(msg), statedb, config, vm.Config{})
+		res, err := ApplyMessage(evm, msg, new(GasPool).AddGas(header.GasLimit))
+		if err != nil || res.Failed() {
+			t.Fatalf("EIP-7702 at block %d: err %v, result %v", tt.fork, err, res)
+		}
+		success := tt.result != 0
+		for i, op := range ops {
+			if have := statedb.GetState(caller, common.BigToHash(big.NewInt(int64(2*i)))) != (common.Hash{}); have != success {
+				t.Errorf("EIP-7702 at block %d: %v success %v, want %v", tt.fork, op, have, success)
+			}
+			if have, want := statedb.GetState(caller, common.BigToHash(big.NewInt(int64(2*i+1)))), common.BigToHash(big.NewInt(tt.result)); have != want {
+				t.Errorf("EIP-7702 at block %d: %v returned %x, want %x", tt.fork, op, have, want)
+			}
+		}
+	}
+}
+
+// TestETCWaspBaseFeeHeader checks that headers with a non-zero base fee after
+// the fork, or with any base fee before it, are rejected.
+func TestETCWaspBaseFeeHeader(t *testing.T) {
+	const fork = 2
+	var (
+		config = etcWaspTestChainConfig(fork)
+		engine = ethash.NewFaker()
+		key, _ = crypto.HexToECDSA("b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
+		gspec  = &genesisT.Genesis{
+			Config:   config,
+			GasLimit: 20 * vars.TxGas,
+			Alloc:    genesisT.GenesisAlloc{crypto.PubkeyToAddress(key.PublicKey): {Balance: big.NewInt(vars.Ether)}},
+		}
+	)
+	_, blocks, _ := GenerateChainWithGenesis(gspec, engine, 4, func(i int, b *BlockGen) {
+		fillBlock(b, key, fork)
+	})
+
+	// The non-zero values are the ones the default EIP-1559 parameters give:
+	// the initial base fee at the fork block, and 1 after a full block with
+	// base fee 0.
+	for _, tt := range []struct {
+		name    string
+		index   int
+		baseFee *big.Int
+	}{
+		{"pre-fork block with base fee", fork - 2, new(big.Int)},
+		{"fork block with the default initial base fee", fork - 1, big.NewInt(vars.InitialBaseFee)},
+		{"post-fork block with non-zero base fee", fork, big.NewInt(1)},
+	} {
+		header := blocks[tt.index].Header()
+		header.BaseFee = tt.baseFee
+		bad := types.NewBlockWithHeader(header).WithBody(blocks[tt.index].Transactions(), blocks[tt.index].Uncles())
+
+		chain, err := NewBlockChain(rawdb.NewMemoryDatabase(), nil, gspec, nil, engine, vm.Config{}, nil, nil)
+		if err != nil {
+			t.Fatalf("failed to create tester chain: %v", err)
+		}
+		if _, err := chain.InsertChain(blocks[:tt.index]); err != nil {
+			t.Fatalf("%s: failed to insert parent blocks: %v", tt.name, err)
+		}
+		if _, err := chain.InsertChain(types.Blocks{bad}); err == nil || !strings.Contains(err.Error(), "baseFee") {
+			t.Errorf("%s: have %v, want invalid baseFee error", tt.name, err)
+		}
+		chain.Stop()
+	}
+}
+
+// TestETCWaspNoBaseFeeOpcode checks that BASEFEE (0x48) is an invalid opcode
+// when EIP-1559 is active without EIP-3198, while type 2 transactions work.
+func TestETCWaspNoBaseFeeOpcode(t *testing.T) {
+	var (
+		key, _ = crypto.HexToECDSA("b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
+		addr   = crypto.PubkeyToAddress(key.PublicKey)
+		aa     = common.HexToAddress("0x000000000000000000000000000000000000aaaa")
+	)
+	run := func(config *coregeth.CoreGethChainConfig) types.Receipts {
+		gspec := &genesisT.Genesis{
+			Config: config,
+			Alloc: genesisT.GenesisAlloc{
+				addr: {Balance: big.NewInt(vars.Ether)},
+				// BASEFEE PUSH1 0 SSTORE
+				aa: {Code: []byte{byte(vm.BASEFEE), byte(vm.PUSH1), 0, byte(vm.SSTORE)}},
+			},
+		}
+		engine := ethash.NewFaker()
+		_, blocks, receipts := GenerateChainWithGenesis(gspec, engine, 1, func(i int, b *BlockGen) {
+			tx := types.MustSignNewTx(key, b.Signer(), &types.DynamicFeeTx{
+				ChainID:   config.GetChainID(),
+				Nonce:     0,
+				To:        &aa,
+				Gas:       100000,
+				GasFeeCap: big.NewInt(1),
+				GasTipCap: big.NewInt(1),
+			})
+			b.AddTx(tx)
+		})
+		chain, err := NewBlockChain(rawdb.NewMemoryDatabase(), nil, gspec, nil, engine, vm.Config{}, nil, nil)
+		if err != nil {
+			t.Fatalf("failed to create tester chain: %v", err)
+		}
+		defer chain.Stop()
+		if n, err := chain.InsertChain(blocks); err != nil {
+			t.Fatalf("block %d: failed to insert into chain: %v", n, err)
+		}
+		return receipts[0]
+	}
+
+	receipt := run(etcWaspTestChainConfig(0))[0]
+	if receipt.Type != types.DynamicFeeTxType {
+		t.Fatalf("receipt type %d, want %d", receipt.Type, types.DynamicFeeTxType)
+	}
+	if receipt.Status != types.ReceiptStatusFailed || receipt.GasUsed != 100000 {
+		t.Fatalf("BASEFEE executed: status %d, gas used %d", receipt.Status, receipt.GasUsed)
+	}
+
+	// The same call succeeds once EIP-3198 is enabled.
+	config := etcWaspTestChainConfig(0)
+	config.EIP3198FBlock = big.NewInt(0)
+	if receipt := run(config)[0]; receipt.Status != types.ReceiptStatusSuccessful {
+		t.Fatalf("BASEFEE failed with EIP-3198 enabled")
+	}
+}
+
+// TestETCWaspSelfDestruct checks EIP-6780 activated by block number. Before
+// the fork SELFDESTRUCT deletes a pre-existing contract. From the fork on it
+// only moves the balance, unless the contract was created in the same
+// transaction.
+func TestETCWaspSelfDestruct(t *testing.T) {
+	const fork = 2
+	var (
+		config      = etcWaspTestChainConfig(fork)
+		engine      = ethash.NewFaker()
+		key, _      = crypto.HexToECDSA("b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
+		addr        = crypto.PubkeyToAddress(key.PublicKey)
+		beneficiary = common.HexToAddress("0x000000000000000000000000000000000000bbbb")
+		preFork     = common.HexToAddress("0x000000000000000000000000000000000000d001")
+		postFork    = common.HexToAddress("0x000000000000000000000000000000000000d002")
+		code        = selfdestructCode(beneficiary)
+		slot        = common.HexToHash("0x01")
+		gspec       = &genesisT.Genesis{
+			Config: config,
+			Alloc: genesisT.GenesisAlloc{
+				addr:        {Balance: big.NewInt(vars.Ether)},
+				beneficiary: {Balance: big.NewInt(1)},
+				preFork:     {Balance: big.NewInt(1000), Code: code, Storage: map[common.Hash]common.Hash{slot: slot}},
+				postFork:    {Balance: big.NewInt(1000), Code: code, Storage: map[common.Hash]common.Hash{slot: slot}},
+			},
+		}
+		created = make(map[uint64]common.Address)
+	)
+	_, blocks, _ := GenerateChainWithGenesis(gspec, engine, 2, func(i int, b *BlockGen) {
+		target := preFork
+		if b.Number().Int64() >= fork {
+			target = postFork
+		}
+		signer := b.Signer()
+		b.AddTx(types.MustSignNewTx(key, signer, &types.LegacyTx{Nonce: b.TxNonce(addr), To: &target, Gas: 100000, GasPrice: big.NewInt(1)}))
+
+		// Create a contract whose init code self-destructs, with a value.
+		nonce := b.TxNonce(addr)
+		created[b.Number().Uint64()] = crypto.CreateAddress(addr, nonce)
+		b.AddTx(types.MustSignNewTx(key, signer, &types.LegacyTx{Nonce: nonce, Value: big.NewInt(500), Gas: 100000, GasPrice: big.NewInt(1), Data: code}))
+	})
+	chain, err := NewBlockChain(rawdb.NewMemoryDatabase(), nil, gspec, nil, engine, vm.Config{}, nil, nil)
+	if err != nil {
+		t.Fatalf("failed to create tester chain: %v", err)
+	}
+	defer chain.Stop()
+	if n, err := chain.InsertChain(blocks); err != nil {
+		t.Fatalf("block %d: failed to insert into chain: %v", n, err)
+	}
+
+	// Before the fork: the pre-existing contract is deleted.
+	statedb, _ := chain.StateAt(blocks[0].Root())
+	if statedb.Exist(preFork) {
+		t.Errorf("pre-fork: self-destructed contract still exists")
+	}
+	if statedb.Exist(created[1]) {
+		t.Errorf("pre-fork: contract created and self-destructed in one tx still exists")
+	}
+	if !statedb.Exist(postFork) {
+		t.Fatalf("pre-fork: untouched contract missing")
+	}
+
+	// From the fork: the pre-existing contract keeps its code and storage and
+	// only loses its balance. A contract created in the same tx is deleted.
+	statedb, _ = chain.StateAt(blocks[1].Root())
+	if !bytes.Equal(statedb.GetCode(postFork), code) {
+		t.Errorf("post-fork: code removed")
+	}
+	if have := statedb.GetState(postFork, slot); have != slot {
+		t.Errorf("post-fork: storage removed, slot is %x", have)
+	}
+	if have := statedb.GetBalance(postFork); !have.IsZero() {
+		t.Errorf("post-fork: balance %v, want 0", have)
+	}
+	if statedb.Exist(created[2]) {
+		t.Errorf("post-fork: contract created and self-destructed in one tx still exists")
+	}
+	if have, want := statedb.GetBalance(beneficiary), uint256.NewInt(1+1000+500+1000+500); have.Cmp(want) != 0 {
+		t.Errorf("beneficiary balance %v, want %v", have, want)
+	}
+}
+
+// TestETCWaspDelegationWarming checks that the target of a delegation
+// designator in the recipient's code is warmed only when EIP-7702 is active.
+// On ETC, contracts deployed before EIP-3541 can start with 0xef0100, and
+// before EIP-7702 that code is an ordinary contract. Executing it fails at
+// the first byte and uses all the gas whether the target is warm or not, so
+// the test reads the access list after the transaction instead of the gas.
+func TestETCWaspDelegationWarming(t *testing.T) {
+	var (
+		sender   = common.HexToAddress("0x71562b71999873DB5b286dF957af199Ec94617F7")
+		target   = common.HexToAddress("0x000000000000000000000000000000000000aaaa")
+		contract = common.HexToAddress("0x000000000000000000000000000000000000ef01")
+	)
+	for _, tt := range []struct {
+		fork int64
+		warm bool
+	}{
+		{fork: 1, warm: false},
+		{fork: 0, warm: true},
+	} {
+		config := etcWaspTestChainConfig(0)
+		config.EIP7702FBlock = big.NewInt(tt.fork)
+		statedb, _ := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+		statedb.SetBalance(sender, uint256.NewInt(vars.Ether))
+		statedb.SetCode(contract, types.AddressToDelegation(target))
+
+		header := &types.Header{Number: big.NewInt(0), Difficulty: big.NewInt(1), GasLimit: 1000000, BaseFee: new(big.Int)}
+		msg := &Message{From: sender, To: &contract, Value: new(big.Int), GasLimit: 100000, GasPrice: new(big.Int), GasFeeCap: new(big.Int), GasTipCap: new(big.Int)}
+		evm := vm.NewEVM(NewEVMBlockContext(header, nil, &common.Address{}), NewEVMTxContext(msg), statedb, config, vm.Config{})
+		if _, err := ApplyMessage(evm, msg, new(GasPool).AddGas(header.GasLimit)); err != nil {
+			t.Fatalf("EIP-7702 at block %d: %v", tt.fork, err)
+		}
+		if have := statedb.AddressInAccessList(target); have != tt.warm {
+			t.Errorf("EIP-7702 at block %d: target warm %v, want %v", tt.fork, have, tt.warm)
+		}
+	}
+}

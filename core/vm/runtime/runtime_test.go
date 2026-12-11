@@ -17,6 +17,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"math/big"
 	"os"
@@ -39,6 +40,7 @@ import (
 	"github.com/ethereum/go-ethereum/params/confp"
 	"github.com/ethereum/go-ethereum/params/types/coregeth"
 	"github.com/ethereum/go-ethereum/params/types/goethereum"
+	"github.com/ethereum/go-ethereum/tests"
 
 	// force-load js tracers to trigger registration
 	_ "github.com/ethereum/go-ethereum/eth/tracers/js"
@@ -995,5 +997,21 @@ func TestDelegatedAccountAccessCost(t *testing.T) {
 		if want := tc.want; have != want {
 			t.Fatalf("testcase %d, gas report wrong, step %d, have %d want %d", i, tc.step, have, want)
 		}
+	}
+}
+
+// TestETCWaspNoBaseFee checks that BASEFEE is an invalid opcode under the
+// ETC_Wasp configuration, which enables EIP-1559 without EIP-3198.
+func TestETCWaspNoBaseFee(t *testing.T) {
+	config := *tests.Forks["ETC_Wasp"].(*coregeth.CoreGethChainConfig)
+	code := []byte{byte(vm.BASEFEE)}
+
+	var invalid *vm.ErrInvalidOpCode
+	if _, _, err := Execute(code, nil, &Config{ChainConfig: &config}); !errors.As(err, &invalid) {
+		t.Fatalf("have %v, want invalid opcode", err)
+	}
+	config.EIP3198FBlock = big.NewInt(0)
+	if _, _, err := Execute(code, nil, &Config{ChainConfig: &config}); err != nil {
+		t.Fatalf("BASEFEE failed with EIP-3198 enabled: %v", err)
 	}
 }

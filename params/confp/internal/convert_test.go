@@ -307,3 +307,37 @@ func TestCrushFeeMarketToGoEthereum(t *testing.T) {
 		}
 	}
 }
+
+// TestCrushEIP7702ToGoEthereum checks that converting a core-geth config
+// with an EIP-7702 activation time or block to the go-ethereum format fails,
+// because that format does not map pragueTime to EIP-7702 and has no block
+// field for it, and that a config without either converts.
+func TestCrushEIP7702ToGoEthereum(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		time  *uint64
+		block *big.Int
+		fatal bool
+	}{
+		{"unset", nil, nil, false},
+		{"time 0", new(uint64), nil, true},
+		{"block 0", nil, new(big.Int), true},
+	} {
+		source := &coregeth.CoreGethChainConfig{
+			NetworkID:     1,
+			ChainID:       big.NewInt(61),
+			Ethash:        new(ctypes.EthashConfig),
+			EIP7702FTime:  tt.time,
+			EIP7702FBlock: tt.block,
+		}
+		dest := &goethereum.ChainConfig{}
+		err := confp.Crush(dest, source, true)
+		e, ok := err.(ctypes.ErrUnsupportedConfig)
+		if have := ok && ctypes.IsFatalUnsupportedErr(e.Err); have != tt.fatal || (err != nil && !have) {
+			t.Errorf("%s: have error %v, want fatal %v", tt.name, err, tt.fatal)
+		}
+		if dest.PragueTime != nil {
+			t.Errorf("%s: pragueTime set to %d", tt.name, *dest.PragueTime)
+		}
+	}
+}

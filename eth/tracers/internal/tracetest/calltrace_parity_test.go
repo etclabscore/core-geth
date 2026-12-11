@@ -219,7 +219,7 @@ func stateDiffTracerTestRunner(tracerName string, filename string, dirPath strin
 	}
 
 	// Configure a blockchain with the given prestate
-	msg, err := test.Input.ToMessage(uint64(test.Context.GasLimit), nil)
+	msg, err := test.Input.ToMessage(uint64(test.Context.GasLimit), test.Genesis.BaseFee)
 	if err != nil {
 		return fmt.Errorf("failed to create transaction: %v", err)
 	}
@@ -240,6 +240,7 @@ func stateDiffTracerTestRunner(tracerName string, filename string, dirPath strin
 		Time:        uint64(test.Context.Time),
 		Difficulty:  (*big.Int)(test.Context.Difficulty),
 		GasLimit:    uint64(test.Context.GasLimit),
+		BaseFee:     test.Genesis.BaseFee,
 	}
 	state := tests.MakePreState(rawdb.NewMemoryDatabase(), test.Genesis.Alloc, false, rawdb.HashScheme)
 

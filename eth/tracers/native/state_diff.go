@@ -82,6 +82,7 @@ type stateDiffTracer struct {
 	to                 common.Address
 	accountsToRemove   []common.Address
 	changedStorageKeys map[common.Address]map[common.Hash]bool
+	created            map[common.Address]bool
 	interrupt          uint32 // Atomic flag to signal execution interruption
 	reason             error  // Textual reason for the interruption
 }
@@ -94,7 +95,7 @@ func newStateDiffTracer(ctx *tracers.Context, j json.RawMessage) (tracers.Tracer
 	// First callframe contains tx context info
 	// and is populated on start and end.
 	return &stateDiffTracer{stateDiff: stateDiff{}, ctx: ctx,
-		changedStorageKeys: make(map[common.Address]map[common.Hash]bool)}, nil
+		changedStorageKeys: make(map[common.Address]map[common.Hash]bool), created: make(map[common.Address]bool)}, nil
 }
 func (t *stateDiffTracer) CapturePreEVM(env *vm.EVM) {
 	t.env = env
@@ -111,6 +112,7 @@ func (t *stateDiffTracer) CaptureStart(env *vm.EVM, from common.Address, to comm
 	var marker stateDiffMarker
 	if create {
 		marker = markerBorn
+		t.created[to] = true
 	}
 
 	t.initAccount(from, nil)
@@ -179,6 +181,14 @@ func (t *stateDiffTracer) CaptureState(pc uint64, op vm.OpCode, gas, cost uint64
 		if err != nil && err.Error() == "out of gas" {
 			marker = ""
 		}
+		// EIP-6780: only an account created in the same transaction is
+		// deleted, otherwise SELFDESTRUCT only moves the balance.
+		conf := t.env.ChainConfig()
+		if conf.IsEnabledByTime(conf.GetEIP6780TransitionTime, &t.env.Context.Time) || conf.IsEnabled(conf.GetEIP6780Transition, t.env.Context.BlockNumber) {
+			if !t.created[scope.Contract.Address()] {
+				marker = ""
+			}
+		}
 		t.initAccount(scope.Contract.Address(), &marker)
 	}
 
@@ -196,6 +206,9 @@ func (t *stateDiffTracer) CaptureFault(pc uint64, op vm.OpCode, gas, cost uint64
 
 // CaptureEnter is called when EVM enters a new scope (via call, create or selfdestruct).
 func (t *stateDiffTracer) CaptureEnter(typ vm.OpCode, from common.Address, to common.Address, input []byte, gas uint64, value *big.Int) {
+	if typ == vm.CREATE || typ == vm.CREATE2 {
+		t.created[to] = true
+	}
 }
 
 // CaptureExit is called when EVM exits a scope, even if the scope didn't

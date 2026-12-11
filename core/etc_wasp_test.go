@@ -37,9 +37,10 @@ import (
 	"github.com/holiman/uint256"
 )
 
-// These tests cover the ETC Wasp feature set: EIP-1559 without EIP-3198
-// and with the base fee pinned at zero, EIP-6780 and EIP-7702, all activated
-// by block number, and the closed transaction type list {0, 1, 2, 4}.
+// These tests cover the ETC Wasp feature set: EIP-1153, EIP-1559 without
+// EIP-3198 and with the base fee pinned at zero, EIP-5656, EIP-6780 and
+// EIP-7702, all activated by block number, and the closed transaction type
+// list {0, 1, 2, 4}.
 // See https://github.com/orgs/ethereumclassic/discussions/593.
 
 // etcWaspTestChainConfig returns an ETC style configuration with the Wasp
@@ -52,6 +53,8 @@ func etcWaspTestChainConfig(fork int64) *coregeth.CoreGethChainConfig {
 	config.EIP1559FBlock = big.NewInt(fork)
 	config.EIP1559ElasticityMultiplier = &one
 	config.EIP1559InitialBaseFee = &zero
+	config.EIP1153FBlock = big.NewInt(fork)
+	config.EIP5656FBlock = big.NewInt(fork)
 	config.EIP6780FBlock = big.NewInt(fork)
 	config.EIP7702FBlock = big.NewInt(fork)
 	return config
@@ -329,6 +332,107 @@ func TestETCWaspNoBaseFeeOpcode(t *testing.T) {
 	config.EIP3198FBlock = big.NewInt(0)
 	if receipt := run(config)[0]; receipt.Status != types.ReceiptStatusSuccessful {
 		t.Fatalf("BASEFEE failed with EIP-3198 enabled")
+	}
+}
+
+// TestETCWaspTransientStorageAndMcopy checks that TLOAD, TSTORE (EIP-1153)
+// and MCOPY (EIP-5656) are invalid before their activation blocks and valid
+// from them, that each EIP has its own gate, and that transient storage is
+// cleared between transactions of the same block and between blocks.
+func TestETCWaspTransientStorageAndMcopy(t *testing.T) {
+	const fork = 2
+	var (
+		key, _ = crypto.HexToECDSA("b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
+		addr   = crypto.PubkeyToAddress(key.PublicKey)
+		tstore = common.HexToAddress("0x000000000000000000000000000000000000aaaa")
+		mcopy  = common.HexToAddress("0x000000000000000000000000000000000000bbbb")
+		slot0  = common.Hash{}
+		slot1  = common.BigToHash(big.NewInt(1))
+		slot2  = common.BigToHash(big.NewInt(2))
+		one    = common.BigToHash(big.NewInt(1))
+		word   = common.BigToHash(big.NewInt(0x42))
+	)
+	// slot 0 = TLOAD(0) + 1, then TSTORE(0, 1), then slot 2 = TLOAD(0)
+	tstoreCode := []byte{
+		byte(vm.PUSH1), 0, byte(vm.TLOAD), byte(vm.PUSH1), 1, byte(vm.ADD), byte(vm.PUSH1), 0, byte(vm.SSTORE),
+		byte(vm.PUSH1), 1, byte(vm.PUSH1), 0, byte(vm.TSTORE),
+		byte(vm.PUSH1), 0, byte(vm.TLOAD), byte(vm.PUSH1), 2, byte(vm.SSTORE),
+	}
+	// mem[0:32] = 0x42, MCOPY(32, 0, 32), slot 1 = mem[32:64]
+	mcopyCode := []byte{
+		byte(vm.PUSH1), 0x42, byte(vm.PUSH1), 0, byte(vm.MSTORE),
+		byte(vm.PUSH1), 32, byte(vm.PUSH1), 0, byte(vm.PUSH1), 32, byte(vm.MCOPY),
+		byte(vm.PUSH1), 32, byte(vm.MLOAD), byte(vm.PUSH1), 1, byte(vm.SSTORE),
+	}
+	for _, tt := range []struct {
+		fork1153, fork5656 int64
+	}{
+		{fork, fork},
+		{fork, fork + 1},
+		{fork + 1, fork},
+	} {
+		config := etcWaspTestChainConfig(fork)
+		if tt.fork1153 != fork {
+			config.EIP1153FBlock = big.NewInt(tt.fork1153)
+		}
+		if tt.fork5656 != fork {
+			config.EIP5656FBlock = big.NewInt(tt.fork5656)
+		}
+		gspec := &genesisT.Genesis{
+			Config: config,
+			Alloc: genesisT.GenesisAlloc{
+				addr:   {Balance: big.NewInt(vars.Ether)},
+				tstore: {Code: tstoreCode},
+				mcopy:  {Code: mcopyCode},
+			},
+		}
+		engine := ethash.NewFaker()
+		// The same calls in every block: tstore twice, then mcopy.
+		_, blocks, receipts := GenerateChainWithGenesis(gspec, engine, 3, func(i int, b *BlockGen) {
+			for _, to := range []common.Address{tstore, tstore, mcopy} {
+				b.AddTx(types.MustSignNewTx(key, b.Signer(), &types.LegacyTx{Nonce: b.TxNonce(addr), To: &to, Gas: 100000, GasPrice: big.NewInt(1)}))
+			}
+		})
+		chain, err := NewBlockChain(rawdb.NewMemoryDatabase(), nil, gspec, nil, engine, vm.Config{}, nil, nil)
+		if err != nil {
+			t.Fatalf("failed to create tester chain: %v", err)
+		}
+		if n, err := chain.InsertChain(blocks); err != nil {
+			t.Fatalf("block %d: failed to insert into chain: %v", n, err)
+		}
+		for i, block := range blocks {
+			n := block.Number().Int64()
+			statedb, _ := chain.StateAt(block.Root())
+			for j, enabled := range []bool{n >= tt.fork1153, n >= tt.fork1153, n >= tt.fork5656} {
+				receipt := receipts[i][j]
+				if enabled && receipt.Status != types.ReceiptStatusSuccessful {
+					t.Errorf("1153 at %d, 5656 at %d: block %d tx %d failed", tt.fork1153, tt.fork5656, n, j)
+				}
+				if !enabled && (receipt.Status != types.ReceiptStatusFailed || receipt.GasUsed != 100000) {
+					t.Errorf("1153 at %d, 5656 at %d: block %d tx %d: status %d, gas used %d, want an invalid opcode failure", tt.fork1153, tt.fork5656, n, j, receipt.Status, receipt.GasUsed)
+				}
+			}
+			// Each call reads back the 1 it stored, so slot 2 is 1. The
+			// second call in a block reads 0 first, so slot 0 is 1 and not 2.
+			want := common.Hash{}
+			if n >= tt.fork1153 {
+				want = one
+			}
+			if have := statedb.GetState(tstore, slot0); have != want {
+				t.Errorf("1153 at %d, 5656 at %d: block %d: tstore slot 0 is %x, want %x", tt.fork1153, tt.fork5656, n, have, want)
+			}
+			if have := statedb.GetState(tstore, slot2); have != want {
+				t.Errorf("1153 at %d, 5656 at %d: block %d: tstore slot 2 is %x, want %x", tt.fork1153, tt.fork5656, n, have, want)
+			}
+			want = common.Hash{}
+			if n >= tt.fork5656 {
+				want = word
+			}
+			if have := statedb.GetState(mcopy, slot1); have != want {
+				t.Errorf("1153 at %d, 5656 at %d: block %d: mcopy slot 1 is %x, want %x", tt.fork1153, tt.fork5656, n, have, want)
+			}
+		}
+		chain.Stop()
 	}
 }
 

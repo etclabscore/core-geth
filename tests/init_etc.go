@@ -73,14 +73,16 @@ var etcUnscheduledForks = []etcUnscheduledFork{
 	{"Wasp", scheduleWasp},
 }
 
-// scheduleWasp activates Wasp at block n: EIP-1559 without EIP-3198, with an
-// elasticity multiplier of 1 and an initial base fee of 0, EIP-6780 and
-// EIP-7702.
+// scheduleWasp activates Wasp at block n: EIP-1153, EIP-1559 without EIP-3198,
+// with an elasticity multiplier of 1 and an initial base fee of 0, EIP-5656,
+// EIP-6780 and EIP-7702.
 func scheduleWasp(c *coregeth.CoreGethChainConfig, n uint64) {
 	one, zero := uint64(1), uint64(0)
+	c.EIP1153FBlock = new(big.Int).SetUint64(n)
 	c.EIP1559FBlock = new(big.Int).SetUint64(n)
 	c.EIP1559ElasticityMultiplier = &one
 	c.EIP1559InitialBaseFee = &zero
+	c.EIP5656FBlock = new(big.Int).SetUint64(n)
 	c.EIP6780FBlock = new(big.Int).SetUint64(n)
 	c.EIP7702FBlock = new(big.Int).SetUint64(n)
 }

@@ -88,6 +88,15 @@ var (
 		// EIP4895FBlock: nil, // Beacon chain push withdrawals as operations
 		EIP6049FBlock: big.NewInt(9_957_000), // Deprecate SELFDESTRUCT (noop)
 
+		// Wasp
+		EIP1153FBlock:               nil, // Transient storage opcodes
+		EIP1559FBlock:               nil, // Fee market change, without the BASEFEE opcode (EIP-3198)
+		EIP1559ElasticityMultiplier: newUint64(1),
+		EIP1559InitialBaseFee:       newUint64(0),
+		EIP5656FBlock:               nil, // MCOPY instruction
+		EIP6780FBlock:               nil, // SELFDESTRUCT only in same transaction
+		EIP7702FBlock:               nil, // Set code for EOAs
+
 		DisposalBlock:            big.NewInt(0),
 		ECIP1017FBlock:           big.NewInt(0),
 		ECIP1017EraRounds:        big.NewInt(2000000),

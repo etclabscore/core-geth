@@ -134,6 +134,12 @@ func (conf *etcGenesisConfig) translate() *CoreGethChainConfig {
 	set(conf.Mystique, &c.EIP3529FBlock, &c.EIP3541FBlock)
 	set(conf.Spiral, &c.EIP3651FBlock, &c.EIP3855FBlock, &c.EIP3860FBlock, &c.EIP6049FBlock)
 
+	// The EIP-1559 fee parameters of Wasp, as in the Classic and Mordor
+	// configs. They take effect only from the EIP-1559 transition.
+	one, zero := uint64(1), uint64(0)
+	c.EIP1559ElasticityMultiplier = &one
+	c.EIP1559InitialBaseFee = &zero
+
 	// ECIP-1017 eras apply from Gotham.
 	if conf.Gotham != nil {
 		rounds := uint64(etcGenesisDefaultEraRounds)

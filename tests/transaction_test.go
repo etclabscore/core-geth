@@ -19,6 +19,7 @@ package tests
 import (
 	"testing"
 
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/params"
 )
 
@@ -45,6 +46,28 @@ func TestTransaction(t *testing.T) {
 	txt.walk(t, transactionTestDir, func(t *testing.T, name string, test *TransactionTest) {
 		cfg := params.MainnetChainConfig
 		if err := txt.checkFailure(t, test.Run(cfg)); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+// TestExecutionSpecTransaction runs the transaction tests of the execution spec
+// fixtures. Their format (a result per network, with an exception or the
+// sender, hash and intrinsic gas) is read by specTransactionTest.
+func TestExecutionSpecTransaction(t *testing.T) {
+	if !common.FileExist(executionSpecTxTestDir) {
+		t.Skipf("directory %s does not exist", executionSpecTxTestDir)
+	}
+	tt := new(testMatcher)
+	tt.skipFork(unsupportedForks)
+
+	tt.walk(t, executionSpecTxTestDir, func(t *testing.T, name string, test *specTransactionTest) {
+		for network := range test.Result {
+			if tt.forkSkipped(network) {
+				t.Skipf("fork %s is not implemented", network)
+			}
+		}
+		if err := tt.checkFailure(t, test.Run("")); err != nil {
 			t.Error(err)
 		}
 	})

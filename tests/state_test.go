@@ -148,6 +148,7 @@ func TestExecutionSpecState(t *testing.T) {
 		t.Skipf("directory %s does not exist", executionSpecStateTestDir)
 	}
 	st := new(testMatcher)
+	st.skipFork(unsupportedForks)
 
 	st.walk(t, executionSpecStateTestDir, func(t *testing.T, name string, test *StateTest) {
 		execStateTest(t, st, test)
@@ -155,7 +156,12 @@ func TestExecutionSpecState(t *testing.T) {
 }
 
 func execStateTest(t *testing.T, st *testMatcher, test *StateTest) {
-	for _, subtest := range test.Subtests(st.skipforkpat) {
+	subtests := test.Subtests(st.skipforkpat)
+	if len(subtests) == 0 {
+		// Without this, a test whose networks are all skipped would count as passed.
+		t.Skip("no network of the test is implemented")
+	}
+	for _, subtest := range subtests {
 		key := fmt.Sprintf("%s/%d", subtest.Fork, subtest.Index)
 
 		// If -short flag is used, we don't execute all four permutations, only

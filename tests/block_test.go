@@ -62,8 +62,8 @@ func TestBlockchain(t *testing.T) {
 	bt.skipLoad(`dynamicAccountOverwriteEmpty_Paris`)
 	bt.skipLoad(`create2collisionStorageParis`)
 
-	// The fixtures carry Prague, which the client does not implement.
-	bt.skipFork(`Prague`)
+	// The fixtures carry forks the client does not implement.
+	bt.skipFork(unsupportedForks)
 
 	// The pre-Cancun state and blockchain tests are frozen in LegacyTests/Cancun.
 	// go-ethereum does not run them, the client does.
@@ -83,6 +83,7 @@ func TestExecutionSpecBlocktests(t *testing.T) {
 		t.Skipf("directory %s does not exist", executionSpecBlockchainTestDir)
 	}
 	bt := new(testMatcher)
+	bt.skipFork(unsupportedForks)
 
 	bt.walk(t, executionSpecBlockchainTestDir, func(t *testing.T, name string, test *BlockTest) {
 		execBlockTest(t, bt, test)

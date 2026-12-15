@@ -70,6 +70,7 @@ var (
 	difficultyTestDir              = filepath.Join(baseDir, "DifficultyTests")
 	executionSpecBlockchainTestDir = filepath.Join(".", "spec-tests", "fixtures", "blockchain_tests")
 	executionSpecStateTestDir      = filepath.Join(".", "spec-tests", "fixtures", "state_tests")
+	executionSpecTxTestDir         = filepath.Join(".", "spec-tests", "fixtures", "transaction_tests")
 	benchmarksDir                  = filepath.Join(".", "evm-benchmarks", "benchmarks")
 
 	baseDirETC           = filepath.Join(".", "testdata-etc")
@@ -77,6 +78,11 @@ var (
 	legacyTestDirETC     = filepath.Join(baseDirETC, "LegacyTests", "Constantinople", "GeneralStateTests")
 	difficultyTestDirETC = filepath.Join(baseDirETC, "DifficultyTests")
 )
+
+// unsupportedForks matches the network names of the forks the client does not
+// implement, including the transitions into them. Tests of those networks are
+// skipped by name.
+const unsupportedForks = `Prague|Osaka|Amsterdam|BPO`
 
 func readJSON(reader io.Reader, value interface{}) error {
 	data, err := io.ReadAll(reader)

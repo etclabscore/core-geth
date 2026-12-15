@@ -65,12 +65,16 @@ func TestBlockchain(t *testing.T) {
 	// The fixtures carry Prague, which the client does not implement.
 	bt.skipFork(`Prague`)
 
-	bt.walk(t, blockTestDir, func(t *testing.T, name string, test *BlockTest) {
-		execBlockTest(t, bt, test)
-	})
-	// There is also a LegacyTests folder, containing blockchain tests generated
-	// prior to Istanbul. However, they are all derived from GeneralStateTests,
-	// which run natively, so there's no reason to run them here.
+	// The pre-Cancun state and blockchain tests are frozen in LegacyTests/Cancun.
+	// go-ethereum does not run them, the client does.
+	for _, dir := range []string{blockTestDir, legacyCancunBlockTestDir} {
+		bt.walk(t, dir, func(t *testing.T, name string, test *BlockTest) {
+			execBlockTest(t, bt, test)
+		})
+	}
+	// LegacyTests/Constantinople also holds blockchain tests generated before
+	// Istanbul; they derive from GeneralStateTests, which run natively, so they
+	// are not run here.
 }
 
 // TestExecutionSpecBlocktests runs the test fixtures from execution-spec-tests.

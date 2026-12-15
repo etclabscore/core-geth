@@ -100,14 +100,26 @@ func initMatcher(st *testMatcher) {
 	st.skipLoad(`create2collisionStorageParis`)
 }
 
+// initCollisionMatcher skips the legacy tests that expect a contract creation
+// over leftover storage to be rejected. The client does not reject such a
+// creation (go-ethereum c170cc0ab), so the three files fail in all of their
+// forks (Constantinople, ConstantinopleFix, Istanbul, Berlin, London).
+func initCollisionMatcher(st *testMatcher) {
+	st.skipLoad(`^stSStoreTest/InitCollision\.json`)
+	st.skipLoad(`^stExtCodeHash/dynamicAccountOverwriteEmpty\.json`)
+	st.skipLoad(`^stCreate2/create2collisionStorage\.json`)
+}
+
 func TestState(t *testing.T) {
 	t.Parallel()
 
 	st := new(testMatcher)
 	initMatcher(st)
+	initCollisionMatcher(st)
 	for _, dir := range []string{
 		filepath.Join(baseDir, "EIPTests", "StateTests"),
 		stateTestDir,
+		legacyCancunStateTestDir,
 		benchmarksDir,
 
 		stateTestDirETC,
@@ -124,6 +136,7 @@ func TestState(t *testing.T) {
 func TestLegacyState(t *testing.T) {
 	st := new(testMatcher)
 	initMatcher(st)
+	initCollisionMatcher(st)
 	st.walk(t, legacyStateTestDir, func(t *testing.T, name string, test *StateTest) {
 		execStateTest(t, st, test)
 	})

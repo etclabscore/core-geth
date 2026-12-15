@@ -63,6 +63,8 @@ var (
 	blockTestDir                   = filepath.Join(baseDir, "BlockchainTests")
 	stateTestDir                   = filepath.Join(baseDir, "GeneralStateTests")
 	legacyStateTestDir             = filepath.Join(baseDir, "LegacyTests", "Constantinople", "GeneralStateTests")
+	legacyCancunStateTestDir       = filepath.Join(baseDir, "LegacyTests", "Cancun", "GeneralStateTests")
+	legacyCancunBlockTestDir       = filepath.Join(baseDir, "LegacyTests", "Cancun", "BlockchainTests")
 	transactionTestDir             = filepath.Join(baseDir, "TransactionTests")
 	rlpTestDir                     = filepath.Join(baseDir, "RLPTests")
 	difficultyTestDir              = filepath.Join(baseDir, "DifficultyTests")

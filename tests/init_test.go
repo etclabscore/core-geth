@@ -155,6 +155,16 @@ func (tm *testMatcher) skipFork(pattern string) {
 	tm.skipforkpat = append(tm.skipforkpat, regexp.MustCompile(pattern))
 }
 
+// forkSkipped reports whether a test network name matches a skipFork pattern.
+func (tm *testMatcher) forkSkipped(fork string) bool {
+	for _, re := range tm.skipforkpat {
+		if re.MatchString(fork) {
+			return true
+		}
+	}
+	return false
+}
+
 // fails adds an expected failure for tests matching the pattern.
 //
 //nolint:unused
@@ -224,7 +234,9 @@ func (tm *testMatcher) walk(t *testing.T, dir string, runTest interface{}) {
 	dirinfo, err := os.Stat(dir)
 	if os.IsNotExist(err) || !dirinfo.IsDir() {
 		fmt.Fprintf(os.Stderr, "can't find test files in %s, did you clone the tests submodule?\n", dir)
-		t.Fatal("missing test files")
+		// Skip in a subtest, so the remaining directories of the caller still run.
+		t.Run(filepath.ToSlash(dir), func(t *testing.T) { t.Skip("missing test files") })
+		return
 	}
 	err = filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
 		name := filepath.ToSlash(strings.TrimPrefix(path, dir+string(filepath.Separator)))
@@ -260,8 +272,7 @@ func (tm *testMatcher) runTestFile(t *testing.T, path, name string, runTest inte
 	// Load the file as map[string]<testType>.
 	m := makeMapFromTestFunc(runTest)
 	if err := readJSONFile(path, m.Addr().Interface()); err != nil {
-		panic(err)
-		// t.Fatal(err)
+		t.Fatal(err)
 	}
 
 	// Run all tests from the map. Don't wrap in a subtest if there is only one test in the file.

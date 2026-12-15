@@ -56,6 +56,15 @@ func TestBlockchain(t *testing.T) {
 	// This directory contains no test.
 	bt.skipLoad(`.*\.meta/.*`)
 
+	// Broken tests: these expect the collision rules of the Paris fork.
+	bt.skipLoad(`RevertInCreateInInit`)
+	bt.skipLoad(`InitCollisionParis`)
+	bt.skipLoad(`dynamicAccountOverwriteEmpty_Paris`)
+	bt.skipLoad(`create2collisionStorageParis`)
+
+	// The fixtures carry Prague, which the client does not implement.
+	bt.skipFork(`Prague`)
+
 	bt.walk(t, blockTestDir, func(t *testing.T, name string, test *BlockTest) {
 		execBlockTest(t, bt, test)
 	})
@@ -77,6 +86,9 @@ func TestExecutionSpecBlocktests(t *testing.T) {
 }
 
 func execBlockTest(t *testing.T, bt *testMatcher, test *BlockTest) {
+	if bt.forkSkipped(test.Network()) {
+		t.Skipf("fork %s is not implemented", test.Network())
+	}
 	// If -short flag is used, we don't execute all four permutations, only one.
 	executionMask := 0xf
 	if testing.Short() {

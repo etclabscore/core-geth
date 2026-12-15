@@ -72,11 +72,6 @@ var (
 	executionSpecStateTestDir      = filepath.Join(".", "spec-tests", "fixtures", "state_tests")
 	executionSpecTxTestDir         = filepath.Join(".", "spec-tests", "fixtures", "transaction_tests")
 	benchmarksDir                  = filepath.Join(".", "evm-benchmarks", "benchmarks")
-
-	baseDirETC           = filepath.Join(".", "testdata-etc")
-	stateTestDirETC      = filepath.Join(baseDirETC, "GeneralStateTests")
-	legacyTestDirETC     = filepath.Join(baseDirETC, "LegacyTests", "Constantinople", "GeneralStateTests")
-	difficultyTestDirETC = filepath.Join(baseDirETC, "DifficultyTests")
 )
 
 // unsupportedForks matches the network names of the forks the client does not

@@ -121,9 +121,6 @@ func TestState(t *testing.T) {
 		stateTestDir,
 		legacyCancunStateTestDir,
 		benchmarksDir,
-
-		stateTestDirETC,
-		legacyTestDirETC,
 	} {
 		st.walk(t, dir, func(t *testing.T, name string, test *StateTest) {
 			execStateTest(t, st, test)

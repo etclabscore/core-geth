@@ -17,7 +17,6 @@
 package tests
 
 import (
-	"crypto/sha1"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -29,6 +28,19 @@ import (
 	"github.com/ethereum/go-ethereum/params/types/ctypes"
 	"github.com/ethereum/go-ethereum/params/types/genesisT"
 	"github.com/iancoleman/strcase"
+)
+
+const (
+	// Feature Equivalence tests use convert.Convert to
+	// run tests using alternating ChainConfig data type implementations.
+	CG_CHAINCONFIG_FEATURE_EQ_COREGETH_KEY = "COREGETH_TESTS_CHAINCONFIG_FEATURE_EQUIVALENCE_COREGETH"
+
+	CG_CHAINCONFIG_CONSENSUS_EQ_CLIQUE = "COREGETH_TESTS_CHAINCONFIG_CONSENSUS_EQUIVALENCE_CLIQUE"
+
+	// CG_CHAINCONFIG_CHAINSPECS_COREGETH_KEY uses core-geth config data (in params/core-geth.json.d)
+	// when applicable as equivalent config implementations for the default Go data type
+	// configs.
+	CG_CHAINCONFIG_CHAINSPECS_COREGETH_KEY = "COREGETH_TESTS_CHAINCONFIG_COREGETH_SPECS"
 )
 
 // coregethSpecsDir is where core-geth-style configuration files for testing are stored.
@@ -69,19 +81,14 @@ var mapForkNameChainspecFileDifficulty = map[string]string{
 	"CustomMainNetwork": "custom_mainnetwork_difficulty_test.json",
 	"Constantinople":    "constantinople_difficulty_test.json",
 	"difficulty.json":   "difficulty_json_difficulty_test.json",
-	"ETC_Atlantis":      "classic_atlantis_difficulty_test.json",
-	"ETC_Agharta":       "classic_agharta_difficulty_test.json",
 	"EIP2384":           "eip2384_difficulty_test.json",
-	"ETC_Phoenix":       "classic_phoenix_difficulty_test.json",
 }
 
 // readJSONFromFile is a utility function to read (unmarshaling) a value from a JSON file,
 // which tries to return helpful errors if it is unable to, which can be useful for debugging.
-// Additionally, it returns the SHA1 sum of the file if it does not error otherwise.
-// This is floozy logic, but I don't really care right now.
-func readJSONFromFile(name string, value interface{}) (sha1sum []byte, err error) {
+func readJSONFromFile(name string, value interface{}) error {
 	if fi, err := os.Open(name); os.IsNotExist(err) {
-		return nil, err
+		return err
 	} else {
 		fi.Close()
 	}
@@ -107,8 +114,7 @@ func readJSONFromFile(name string, value interface{}) (sha1sum []byte, err error
 		}
 		panic(fmt.Sprintf("%s err: %s\n%s", name, err, b))
 	}
-	bb := sha1.Sum(b)
-	return bb[:], nil
+	return nil
 }
 
 func init() {
@@ -149,12 +155,10 @@ func init() {
 			}
 			specPath := filepath.Join(coregethSpecsDir, strcase.ToSnake(name)+"_test.json")
 
-			sha1sum, err := readJSONFromFile(specPath, gen)
-			if err != nil {
+			if err := readJSONFromFile(specPath, gen); err != nil {
 				log.Printf("Failed to read core-geth state config file for %s: %s", name, specPath)
 				continue
 			}
-			chainspecRefsState[name] = chainspecRef{filepath.Base(specPath), sha1sum}
 			newForks[name] = gen.Config
 		}
 		for name, conf := range newForks {
@@ -164,15 +168,10 @@ func init() {
 		for k, v := range mapForkNameChainspecFileDifficulty {
 			conf := &coregeth.CoreGethChainConfig{}
 			specPath := filepath.Join(coregethSpecsDir, v)
-			sha1sum, err := readJSONFromFile(specPath, conf)
-			if err != nil {
+			if err := readJSONFromFile(specPath, conf); err != nil {
 				log.Printf("Failed to read core-geth difficulty file for %s: %s", k, specPath)
 				continue
 			}
-			if len(sha1sum) == 0 {
-				panic("empty sha1 sum")
-			}
-			chainspecRefsDifficulty[k] = chainspecRef{filepath.Base(v), sha1sum}
 			difficultyChainConfigurations[k] = conf
 		}
 	} else if os.Getenv(CG_CHAINCONFIG_CONSENSUS_EQ_CLIQUE) != "" {

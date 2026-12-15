@@ -73,27 +73,6 @@ test-coregeth-regression-condensed: geth
 	./tests/regression/simulated/test.sh ./tests/regression/simulated/foundation-condense-state/foundation.conf.json ./tests/regression/simulated/foundation-condense-state/export.rlp.gz
 	./tests/regression/simulated/test.sh ./tests/regression/simulated/foundation-condense-state-2/foundation.conf.json ./tests/regression/simulated/foundation-condense-state-2/export.rlp.gz
 
-tests-generate: tests-generate-state tests-generate-difficulty ## Generate all tests.
-
-tests-generate-state: ## Generate state tests.
-	@echo "Generating state tests."
-	env COREGETH_TESTS_GENERATE_STATE_TESTS=on \
-	env COREGETH_TESTS_CHAINCONFIG_FEATURE_EQUIVALENCE_COREGETH=on \
-	go test -p 1 -v -timeout 60m ./tests -run TestGenStateAll
-	rm -rf ./tests/testdata-etc/GeneralStateTests
-	mv ./tests/testdata_generated/GeneralStateTests ./tests/testdata-etc/GeneralStateTests
-	rm -rf ./tests/testdata-etc/LegacyTests
-	mv ./tests/testdata_generated/LegacyTests ./tests/testdata-etc/LegacyTests
-	rm -rf ./tests/testdata_generated
-
-tests-generate-difficulty: ## Generate difficulty tests.
-	@echo "Generating difficulty tests."
-	env COREGETH_TESTS_GENERATE_DIFFICULTY_TESTS=on \
-	go run build/ci.go test -v -timeout 10m ./tests -run TestDifficultyGen
-	rm -rf ./tests/testdata-etc/DifficultyTests
-	mv ./tests/testdata_generated/DifficultyTests ./tests/testdata-etc/DifficultyTests
-	rm -rf ./tests/testdata_generated
-
 #? lint: Run certain pre-selected linters
 lint: ## Run linters.
 	$(GORUN) build/ci.go lint

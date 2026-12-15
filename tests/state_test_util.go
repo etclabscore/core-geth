@@ -101,10 +101,6 @@ type stPostState struct {
 	TxBytes         hexutil.Bytes         `json:"txbytes"`
 	ExpectException string                `json:"expectException,omitempty"`
 	Indexes         stPostStateIndexes    `json:"indexes"`
-
-	// filled can be set to true when the subtest has been written,
-	// which can be helpful to distiguish unfilled tests from potentially filled zero-value tests.
-	filled bool
 }
 
 type stPostStateIndexes struct {

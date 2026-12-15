@@ -17,14 +17,6 @@ The `Makefile` at the root of the project includes many commands that can be use
 - `make test-coregeth` runs a suite of tests that are specific to CoreGeth.
 
 
-## Test generation
-
-CoreGeth is capable of generating some sets of tests used in the `tests` package, which are originally (and still largely)
-driven by the [ethereum/tests](https://github.com/ethereum/tests) suite.
-
-- `make tests-generate` runs test(s) generation for the `state` and `difficulty` subsections of this suite, extending the ethereum/tests version
-  of the controls to include configurations for Ethereum Classic chain configurations at various points in Ethereum Classic hardfork history.
-
 ## Flaky (spuriously erroring) tests
 
 Especially when run in CI environments, some tests can be expected to fail more-or-less randomly.

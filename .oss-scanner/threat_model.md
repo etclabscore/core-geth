@@ -69,7 +69,7 @@ Code shared with upstream go-ethereum (`core/`, `core/vm`, `eth/protocols/`, `p2
 ## How to exercise it
 
 - The checkout is at `/src`, the binaries are in `/src/build/bin`, and test binaries are pre-compiled. Prefer targeted package tests, for example `go test -run TestX ./eth/protocols/eth/`.
-- Consensus fixtures are in `tests/testdata` (ethereum/tests). `tests/regression/simulated/` imports recorded chains.
+- Consensus fixtures are in `tests/testdata` (ethereum/tests) and the Ethereum Classic execution spec fixture release that `build/ci.go` downloads into `tests/eces-tests` (`make test-eces`). `tests/regression/simulated/` imports recorded chains.
 - Go fuzz targets exist (`grep -rl 'func Fuzz' --include='*_test.go' .`), including `rlp`, `trie`, `core/vm`, `eth/protocols/snap` and `tests/fuzzers/`.
 - Use private chains only (`--dev`, or a genesis file with `--nodiscover`). Never connect to ETC mainnet or Mordor.
 

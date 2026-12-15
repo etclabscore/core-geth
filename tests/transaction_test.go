@@ -19,7 +19,6 @@ package tests
 import (
 	"testing"
 
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/params"
 )
 
@@ -52,12 +51,10 @@ func TestTransaction(t *testing.T) {
 }
 
 // TestExecutionSpecTransaction runs the transaction tests of the execution spec
-// fixtures. Their format (a result per network, with an exception or the
-// sender, hash and intrinsic gas) is read by specTransactionTest.
+// fixtures and, in the subtest ECES, those of the Ethereum Classic execution
+// specs. Their format (a result per network, with an exception or the sender,
+// hash and intrinsic gas) is read by specTransactionTest.
 func TestExecutionSpecTransaction(t *testing.T) {
-	if !common.FileExist(executionSpecTxTestDir) {
-		t.Skipf("directory %s does not exist", executionSpecTxTestDir)
-	}
 	tt := new(testMatcher)
 	tt.skipFork(unsupportedForks)
 
@@ -70,5 +67,13 @@ func TestExecutionSpecTransaction(t *testing.T) {
 		if err := tt.checkFailure(t, test.Run("")); err != nil {
 			t.Error(err)
 		}
+	})
+	t.Run("ECES", func(t *testing.T) {
+		tt.walk(t, ecesTxTestDir, func(t *testing.T, name string, test *specTransactionTest) {
+			// The ECES networks are registered in Forks with a prefix.
+			if err := tt.checkFailure(t, test.Run(ETCForkPrefix)); err != nil {
+				t.Error(err)
+			}
+		})
 	})
 }

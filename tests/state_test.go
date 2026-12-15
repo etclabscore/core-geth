@@ -29,7 +29,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core"
 	"github.com/ethereum/go-ethereum/core/rawdb"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -139,16 +138,25 @@ func TestLegacyState(t *testing.T) {
 	})
 }
 
-// TestExecutionSpecState runs the test fixtures from execution-spec-tests.
+// TestExecutionSpecState runs the test fixtures from execution-spec-tests and,
+// in the subtest ECES, those of the Ethereum Classic execution specifications.
 func TestExecutionSpecState(t *testing.T) {
-	if !common.FileExist(executionSpecStateTestDir) {
-		t.Skipf("directory %s does not exist", executionSpecStateTestDir)
-	}
 	st := new(testMatcher)
 	st.skipFork(unsupportedForks)
 
 	st.walk(t, executionSpecStateTestDir, func(t *testing.T, name string, test *StateTest) {
 		execStateTest(t, st, test)
+	})
+	t.Run("ECES", func(t *testing.T) {
+		st.walk(t, ecesStateTestDir, func(t *testing.T, name string, test *StateTest) {
+			// The ECES networks are registered in Forks with a prefix.
+			post := make(map[string][]stPostState, len(test.json.Post))
+			for network, p := range test.json.Post {
+				post[ETCForkPrefix+network] = p
+			}
+			test.json.Post = post
+			execStateTest(t, st, test)
+		})
 	})
 }
 

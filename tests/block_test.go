@@ -20,7 +20,6 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/rawdb"
 )
 
@@ -77,16 +76,21 @@ func TestBlockchain(t *testing.T) {
 	// are not run here.
 }
 
-// TestExecutionSpecBlocktests runs the test fixtures from execution-spec-tests.
+// TestExecutionSpecBlocktests runs the test fixtures from execution-spec-tests
+// and, in the subtest ECES, those of the Ethereum Classic execution specs.
 func TestExecutionSpecBlocktests(t *testing.T) {
-	if !common.FileExist(executionSpecBlockchainTestDir) {
-		t.Skipf("directory %s does not exist", executionSpecBlockchainTestDir)
-	}
 	bt := new(testMatcher)
 	bt.skipFork(unsupportedForks)
 
 	bt.walk(t, executionSpecBlockchainTestDir, func(t *testing.T, name string, test *BlockTest) {
 		execBlockTest(t, bt, test)
+	})
+	t.Run("ECES", func(t *testing.T) {
+		bt.walk(t, ecesBlockchainTestDir, func(t *testing.T, name string, test *BlockTest) {
+			// The ECES networks are registered in Forks with a prefix.
+			test.json.Network = ETCForkPrefix + test.json.Network
+			execBlockTest(t, bt, test)
+		})
 	})
 }
 

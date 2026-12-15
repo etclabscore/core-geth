@@ -22,6 +22,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/ethereum/go-ethereum/params/confp"
 	"github.com/ethereum/go-ethereum/params/types/coregeth"
@@ -61,10 +62,6 @@ var MapForkNameChainspecFileState = map[string]string{
 	"EIP158ToByzantiumAt5": "eip_158_to_byzantium_at_5_test.json",
 	"Istanbul":             "istanbul_test.json",
 	"Berlin":               "berlin_test.json",
-	"ETC_Atlantis":         "etc_atlantis_test.json",
-	"ETC_Agharta":          "etc_agharta_test.json",
-	"ETC_Phoenix":          "etc_phoenix_test.json",
-	"ETC_Magneto":          "etc_magneto_test.json",
 }
 
 // mapForkNameChainspecFileDifficulty is a dictionary pairing fork names with respective
@@ -118,6 +115,8 @@ func readJSONFromFile(name string, value interface{}) error {
 }
 
 func init() {
+	registerETCForks()
+
 	if os.Getenv(CG_CHAINCONFIG_FEATURE_EQ_COREGETH_KEY) != "" {
 		log.Println("converting to CoreGeth Chain Config data type.")
 
@@ -128,6 +127,11 @@ func init() {
 			}
 			Forks[i] = mgc
 		}
+		mainnet := &coregeth.CoreGethChainConfig{}
+		if err := confp.Crush(mainnet, etcMainnetConfig, true); ctypes.IsFatalUnsupportedErr(err) {
+			panic(err)
+		}
+		etcMainnetConfig = mainnet
 
 		for k, v := range difficultyChainConfigurations {
 			mgc := &coregeth.CoreGethChainConfig{}
@@ -144,12 +148,18 @@ func init() {
 		// (it does not demand to replace all available configurations).
 		// This avoids some unnecessary overhead for establishing configurations
 		// that aren't really relevant, like Morden testnets.
+		//
+		// The Ethereum Classic test configurations are derived in code, not read
+		// from files: they run after a round trip through their JSON encoding.
 		log.Println("Setting chain configurations from core-geth chainspecs")
 
 		// newForks avoid write+iterate on Forks map.
 		// All key:values in newForks will be written back to Forks.
 		newForks := map[string]ctypes.ChainConfigurator{}
 		for name := range Forks {
+			if strings.HasPrefix(name, ETCForkPrefix) {
+				continue
+			}
 			gen := &genesisT.Genesis{
 				Config: &coregeth.CoreGethChainConfig{},
 			}
@@ -174,6 +184,14 @@ func init() {
 			}
 			difficultyChainConfigurations[k] = conf
 		}
+
+		for name, config := range Forks {
+			if !strings.HasPrefix(name, ETCForkPrefix) {
+				continue
+			}
+			Forks[name] = jsonBounce(config)
+		}
+		etcMainnetConfig = jsonBounce(etcMainnetConfig)
 	} else if os.Getenv(CG_CHAINCONFIG_CONSENSUS_EQ_CLIQUE) != "" {
 		log.Println("converting Istanbul config to Clique consensus engine")
 
@@ -199,6 +217,20 @@ func init() {
 			}
 		}
 	}
+}
+
+// jsonBounce returns config after a round trip through its core-geth JSON
+// chainspec encoding.
+func jsonBounce(config ctypes.ChainConfigurator) *coregeth.CoreGethChainConfig {
+	b, err := json.Marshal(config)
+	if err != nil {
+		panic(err)
+	}
+	spec := &coregeth.CoreGethChainConfig{}
+	if err := json.Unmarshal(b, spec); err != nil {
+		panic(err)
+	}
+	return spec
 }
 
 // https://adrianhesketh.com/2017/03/18/getting-line-and-character-positions-from-gos-json-unmarshal-errors/

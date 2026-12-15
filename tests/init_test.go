@@ -71,7 +71,14 @@ var (
 	executionSpecBlockchainTestDir = filepath.Join(".", "spec-tests", "fixtures", "blockchain_tests")
 	executionSpecStateTestDir      = filepath.Join(".", "spec-tests", "fixtures", "state_tests")
 	executionSpecTxTestDir         = filepath.Join(".", "spec-tests", "fixtures", "transaction_tests")
-	benchmarksDir                  = filepath.Join(".", "evm-benchmarks", "benchmarks")
+
+	// The fixtures of the Ethereum Classic execution specifications (ECES),
+	// extracted by build/ci.go like the spec-tests ones.
+	ecesBlockchainTestDir = filepath.Join(".", "eces-tests", "fixtures", "blockchain_tests")
+	ecesStateTestDir      = filepath.Join(".", "eces-tests", "fixtures", "state_tests")
+	ecesTxTestDir         = filepath.Join(".", "eces-tests", "fixtures", "transaction_tests")
+	ecesDifficultyTestDir = filepath.Join(".", "eces-tests", "fixtures", "difficulty_tests")
+	benchmarksDir         = filepath.Join(".", "evm-benchmarks", "benchmarks")
 )
 
 // unsupportedForks matches the network names of the forks the client does not

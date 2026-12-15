@@ -19,7 +19,11 @@ package tests
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"testing"
+
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/params"
 )
 
 /*
@@ -96,5 +100,67 @@ func TestDifficulty(t *testing.T) {
 				}
 			}
 		})
+	}
+	t.Run("ECES", runECESDifficulty)
+}
+
+// runECESDifficulty runs the difficulty tests of the ECES fixtures. Each file
+// holds the tests of one fork, named like the fixture networks, and every test
+// is a block of Ethereum Classic mainnet at which that fork is active, so they
+// run with the mainnet configuration (etcMainnetConfig), not with the
+// configuration of the fork from block 0.
+func runECESDifficulty(t *testing.T) {
+	if os.Getenv(CG_CHAINCONFIG_CONSENSUS_EQ_CLIQUE) != "" {
+		t.Skip("the difficulty is not defined for Clique")
+	}
+	if !common.FileExist(ecesDifficultyTestDir) {
+		t.Skipf("directory %s does not exist", ecesDifficultyTestDir)
+	}
+	// The blocks of each fork on mainnet: [first, next).
+	first := make(map[string]uint64)
+	next := make(map[string]*uint64)
+	for i, f := range etcForks {
+		first[f.name] = *f.activation(params.ClassicChainConfig)
+		if i+1 < len(etcForks) {
+			next[f.name] = etcForks[i+1].activation(params.ClassicChainConfig)
+		}
+	}
+	seen := make(map[string]bool)
+	dt := new(testMatcher)
+	dt.noParallel = true
+	dt.walk(t, ecesDifficultyTestDir, func(t *testing.T, name string, networks map[string]json.RawMessage) {
+		for network, raw := range networks {
+			if network == "_info" {
+				continue
+			}
+			from, ok := first[network]
+			if !ok {
+				t.Errorf("unsupported network %s", network)
+				continue
+			}
+			var tests map[string]DifficultyTest
+			if err := json.Unmarshal(raw, &tests); err != nil {
+				t.Error(err)
+				continue
+			}
+			if len(tests) == 0 {
+				t.Errorf("%s: no tests", network)
+			}
+			seen[network] = true
+			for subname, test := range tests {
+				if n := test.CurrentBlockNumber; n < from || (next[network] != nil && n >= *next[network]) {
+					t.Errorf("%s/%s: block %d is not a block of %s on mainnet", network, subname, n, network)
+					continue
+				}
+				if err := test.Run(etcMainnetConfig); err != nil {
+					t.Errorf("%s/%s: %v", network, subname, err)
+				}
+			}
+		}
+	})
+	for _, f := range etcForks {
+		if !seen[f.name] {
+			t.Errorf("no difficulty tests for %s", f.name)
+		}
 	}
 }

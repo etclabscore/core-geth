@@ -101,10 +101,6 @@ type stPostState struct {
 	TxBytes         hexutil.Bytes         `json:"txbytes"`
 	ExpectException string                `json:"expectException,omitempty"`
 	Indexes         stPostStateIndexes    `json:"indexes"`
-
-	// filled can be set to true when the subtest has been written,
-	// which can be helpful to distiguish unfilled tests from potentially filled zero-value tests.
-	filled bool
 }
 
 type stPostStateIndexes struct {
@@ -180,7 +176,7 @@ func GetChainConfig(forkString string) (baseConfig ctypes.ChainConfigurator, eip
 	}
 	for _, eip := range eipsStrings {
 		if eipNum, err := strconv.Atoi(eip); err != nil {
-			return nil, nil, fmt.Errorf("syntax error, invalid eip number %v", eipNum)
+			return nil, nil, fmt.Errorf("syntax error, invalid eip number %v", eip)
 		} else {
 			if !vm.ValidEip(eipNum) {
 				return nil, nil, fmt.Errorf("syntax error, invalid eip number %v", eipNum)

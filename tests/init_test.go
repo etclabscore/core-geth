@@ -63,18 +63,28 @@ var (
 	blockTestDir                   = filepath.Join(baseDir, "BlockchainTests")
 	stateTestDir                   = filepath.Join(baseDir, "GeneralStateTests")
 	legacyStateTestDir             = filepath.Join(baseDir, "LegacyTests", "Constantinople", "GeneralStateTests")
+	legacyCancunStateTestDir       = filepath.Join(baseDir, "LegacyTests", "Cancun", "GeneralStateTests")
+	legacyCancunBlockTestDir       = filepath.Join(baseDir, "LegacyTests", "Cancun", "BlockchainTests")
 	transactionTestDir             = filepath.Join(baseDir, "TransactionTests")
 	rlpTestDir                     = filepath.Join(baseDir, "RLPTests")
 	difficultyTestDir              = filepath.Join(baseDir, "DifficultyTests")
 	executionSpecBlockchainTestDir = filepath.Join(".", "spec-tests", "fixtures", "blockchain_tests")
 	executionSpecStateTestDir      = filepath.Join(".", "spec-tests", "fixtures", "state_tests")
-	benchmarksDir                  = filepath.Join(".", "evm-benchmarks", "benchmarks")
+	executionSpecTxTestDir         = filepath.Join(".", "spec-tests", "fixtures", "transaction_tests")
 
-	baseDirETC           = filepath.Join(".", "testdata-etc")
-	stateTestDirETC      = filepath.Join(baseDirETC, "GeneralStateTests")
-	legacyTestDirETC     = filepath.Join(baseDirETC, "LegacyTests", "Constantinople", "GeneralStateTests")
-	difficultyTestDirETC = filepath.Join(baseDirETC, "DifficultyTests")
+	// The fixtures of the Ethereum Classic execution specifications (ECES),
+	// extracted by build/ci.go like the spec-tests ones.
+	ecesBlockchainTestDir = filepath.Join(".", "eces-tests", "fixtures", "blockchain_tests")
+	ecesStateTestDir      = filepath.Join(".", "eces-tests", "fixtures", "state_tests")
+	ecesTxTestDir         = filepath.Join(".", "eces-tests", "fixtures", "transaction_tests")
+	ecesDifficultyTestDir = filepath.Join(".", "eces-tests", "fixtures", "difficulty_tests")
+	benchmarksDir         = filepath.Join(".", "evm-benchmarks", "benchmarks")
 )
+
+// unsupportedForks matches the network names of the forks the client does not
+// implement, including the transitions into them. Tests of those networks are
+// skipped by name.
+const unsupportedForks = `Prague|Osaka|Amsterdam|BPO`
 
 func readJSON(reader io.Reader, value interface{}) error {
 	data, err := io.ReadAll(reader)
@@ -155,6 +165,16 @@ func (tm *testMatcher) skipFork(pattern string) {
 	tm.skipforkpat = append(tm.skipforkpat, regexp.MustCompile(pattern))
 }
 
+// forkSkipped reports whether a test network name matches a skipFork pattern.
+func (tm *testMatcher) forkSkipped(fork string) bool {
+	for _, re := range tm.skipforkpat {
+		if re.MatchString(fork) {
+			return true
+		}
+	}
+	return false
+}
+
 // fails adds an expected failure for tests matching the pattern.
 //
 //nolint:unused
@@ -224,7 +244,9 @@ func (tm *testMatcher) walk(t *testing.T, dir string, runTest interface{}) {
 	dirinfo, err := os.Stat(dir)
 	if os.IsNotExist(err) || !dirinfo.IsDir() {
 		fmt.Fprintf(os.Stderr, "can't find test files in %s, did you clone the tests submodule?\n", dir)
-		t.Fatal("missing test files")
+		// Skip in a subtest, so the remaining directories of the caller still run.
+		t.Run(filepath.ToSlash(dir), func(t *testing.T) { t.Skip("missing test files") })
+		return
 	}
 	err = filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
 		name := filepath.ToSlash(strings.TrimPrefix(path, dir+string(filepath.Separator)))
@@ -260,8 +282,7 @@ func (tm *testMatcher) runTestFile(t *testing.T, path, name string, runTest inte
 	// Load the file as map[string]<testType>.
 	m := makeMapFromTestFunc(runTest)
 	if err := readJSONFile(path, m.Addr().Interface()); err != nil {
-		panic(err)
-		// t.Fatal(err)
+		t.Fatal(err)
 	}
 
 	// Run all tests from the map. Don't wrap in a subtest if there is only one test in the file.

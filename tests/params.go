@@ -17,18 +17,31 @@
 package tests
 
 import (
-	"crypto/sha1"
 	"encoding/json"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/ethereum/go-ethereum/params/confp"
 	"github.com/ethereum/go-ethereum/params/types/coregeth"
 	"github.com/ethereum/go-ethereum/params/types/ctypes"
 	"github.com/ethereum/go-ethereum/params/types/genesisT"
 	"github.com/iancoleman/strcase"
+)
+
+const (
+	// Feature Equivalence tests use convert.Convert to
+	// run tests using alternating ChainConfig data type implementations.
+	CG_CHAINCONFIG_FEATURE_EQ_COREGETH_KEY = "COREGETH_TESTS_CHAINCONFIG_FEATURE_EQUIVALENCE_COREGETH"
+
+	CG_CHAINCONFIG_CONSENSUS_EQ_CLIQUE = "COREGETH_TESTS_CHAINCONFIG_CONSENSUS_EQUIVALENCE_CLIQUE"
+
+	// CG_CHAINCONFIG_CHAINSPECS_COREGETH_KEY uses core-geth config data (in params/core-geth.json.d)
+	// when applicable as equivalent config implementations for the default Go data type
+	// configs.
+	CG_CHAINCONFIG_CHAINSPECS_COREGETH_KEY = "COREGETH_TESTS_CHAINCONFIG_COREGETH_SPECS"
 )
 
 // coregethSpecsDir is where core-geth-style configuration files for testing are stored.
@@ -49,10 +62,6 @@ var MapForkNameChainspecFileState = map[string]string{
 	"EIP158ToByzantiumAt5": "eip_158_to_byzantium_at_5_test.json",
 	"Istanbul":             "istanbul_test.json",
 	"Berlin":               "berlin_test.json",
-	"ETC_Atlantis":         "etc_atlantis_test.json",
-	"ETC_Agharta":          "etc_agharta_test.json",
-	"ETC_Phoenix":          "etc_phoenix_test.json",
-	"ETC_Magneto":          "etc_magneto_test.json",
 }
 
 // mapForkNameChainspecFileDifficulty is a dictionary pairing fork names with respective
@@ -69,19 +78,14 @@ var mapForkNameChainspecFileDifficulty = map[string]string{
 	"CustomMainNetwork": "custom_mainnetwork_difficulty_test.json",
 	"Constantinople":    "constantinople_difficulty_test.json",
 	"difficulty.json":   "difficulty_json_difficulty_test.json",
-	"ETC_Atlantis":      "classic_atlantis_difficulty_test.json",
-	"ETC_Agharta":       "classic_agharta_difficulty_test.json",
 	"EIP2384":           "eip2384_difficulty_test.json",
-	"ETC_Phoenix":       "classic_phoenix_difficulty_test.json",
 }
 
 // readJSONFromFile is a utility function to read (unmarshaling) a value from a JSON file,
 // which tries to return helpful errors if it is unable to, which can be useful for debugging.
-// Additionally, it returns the SHA1 sum of the file if it does not error otherwise.
-// This is floozy logic, but I don't really care right now.
-func readJSONFromFile(name string, value interface{}) (sha1sum []byte, err error) {
+func readJSONFromFile(name string, value interface{}) error {
 	if fi, err := os.Open(name); os.IsNotExist(err) {
-		return nil, err
+		return err
 	} else {
 		fi.Close()
 	}
@@ -107,11 +111,12 @@ func readJSONFromFile(name string, value interface{}) (sha1sum []byte, err error
 		}
 		panic(fmt.Sprintf("%s err: %s\n%s", name, err, b))
 	}
-	bb := sha1.Sum(b)
-	return bb[:], nil
+	return nil
 }
 
 func init() {
+	registerETCForks()
+
 	if os.Getenv(CG_CHAINCONFIG_FEATURE_EQ_COREGETH_KEY) != "" {
 		log.Println("converting to CoreGeth Chain Config data type.")
 
@@ -122,6 +127,11 @@ func init() {
 			}
 			Forks[i] = mgc
 		}
+		mainnet := &coregeth.CoreGethChainConfig{}
+		if err := confp.Crush(mainnet, etcMainnetConfig, true); ctypes.IsFatalUnsupportedErr(err) {
+			panic(err)
+		}
+		etcMainnetConfig = mainnet
 
 		for k, v := range difficultyChainConfigurations {
 			mgc := &coregeth.CoreGethChainConfig{}
@@ -138,23 +148,27 @@ func init() {
 		// (it does not demand to replace all available configurations).
 		// This avoids some unnecessary overhead for establishing configurations
 		// that aren't really relevant, like Morden testnets.
+		//
+		// The Ethereum Classic test configurations are derived in code, not read
+		// from files: they run after a round trip through their JSON encoding.
 		log.Println("Setting chain configurations from core-geth chainspecs")
 
 		// newForks avoid write+iterate on Forks map.
 		// All key:values in newForks will be written back to Forks.
 		newForks := map[string]ctypes.ChainConfigurator{}
 		for name := range Forks {
+			if strings.HasPrefix(name, ETCForkPrefix) {
+				continue
+			}
 			gen := &genesisT.Genesis{
 				Config: &coregeth.CoreGethChainConfig{},
 			}
 			specPath := filepath.Join(coregethSpecsDir, strcase.ToSnake(name)+"_test.json")
 
-			sha1sum, err := readJSONFromFile(specPath, gen)
-			if err != nil {
+			if err := readJSONFromFile(specPath, gen); err != nil {
 				log.Printf("Failed to read core-geth state config file for %s: %s", name, specPath)
 				continue
 			}
-			chainspecRefsState[name] = chainspecRef{filepath.Base(specPath), sha1sum}
 			newForks[name] = gen.Config
 		}
 		for name, conf := range newForks {
@@ -164,17 +178,20 @@ func init() {
 		for k, v := range mapForkNameChainspecFileDifficulty {
 			conf := &coregeth.CoreGethChainConfig{}
 			specPath := filepath.Join(coregethSpecsDir, v)
-			sha1sum, err := readJSONFromFile(specPath, conf)
-			if err != nil {
+			if err := readJSONFromFile(specPath, conf); err != nil {
 				log.Printf("Failed to read core-geth difficulty file for %s: %s", k, specPath)
 				continue
 			}
-			if len(sha1sum) == 0 {
-				panic("empty sha1 sum")
-			}
-			chainspecRefsDifficulty[k] = chainspecRef{filepath.Base(v), sha1sum}
 			difficultyChainConfigurations[k] = conf
 		}
+
+		for name, config := range Forks {
+			if !strings.HasPrefix(name, ETCForkPrefix) {
+				continue
+			}
+			Forks[name] = jsonBounce(config)
+		}
+		etcMainnetConfig = jsonBounce(etcMainnetConfig)
 	} else if os.Getenv(CG_CHAINCONFIG_CONSENSUS_EQ_CLIQUE) != "" {
 		log.Println("converting Istanbul config to Clique consensus engine")
 
@@ -200,6 +217,20 @@ func init() {
 			}
 		}
 	}
+}
+
+// jsonBounce returns config after a round trip through its core-geth JSON
+// chainspec encoding.
+func jsonBounce(config ctypes.ChainConfigurator) *coregeth.CoreGethChainConfig {
+	b, err := json.Marshal(config)
+	if err != nil {
+		panic(err)
+	}
+	spec := &coregeth.CoreGethChainConfig{}
+	if err := json.Unmarshal(b, spec); err != nil {
+		panic(err)
+	}
+	return spec
 }
 
 // https://adrianhesketh.com/2017/03/18/getting-line-and-character-positions-from-gos-json-unmarshal-errors/

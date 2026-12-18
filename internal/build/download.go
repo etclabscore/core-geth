@@ -24,6 +24,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,9 +73,85 @@ func (db *ChecksumDB) findHash(basename, hash string) bool {
 	return false
 }
 
+// VerifyTool checks the given file against the checksum that the database
+// defines for it under the given tool (see findToolEntry).
+func (db *ChecksumDB) VerifyTool(tool, path string) error {
+	want, _, err := db.findToolEntry(tool, filepath.Base(path))
+	if err != nil {
+		return err
+	}
+	fileHash, err := hashFile(path)
+	if err != nil {
+		return err
+	}
+	if fileHash != want {
+		return fmt.Errorf("invalid file hash: %s %s (%s)", fileHash, filepath.Base(path), tool)
+	}
+	return nil
+}
+
+// findToolEntry returns the checksum and the URL of a file of the given tool.
+// It only looks at the block of the database that the tool's
+// `# version:<tool> <version>` comment starts, up to the next blank line, as two
+// tools may release a file of the same name (fixtures.tar.gz). The URL is the
+// last URL comment of the block before the checksum line. The URL lookup is
+// ported from go-ethereum internal/download (6d4fb7f8a^), which parses it when
+// loading the database.
+func (db *ChecksumDB) findToolEntry(tool, basename string) (hash, fileURL string, err error) {
+	var base, blockTool string
+	for _, line := range db.allChecksums {
+		line = strings.TrimSpace(line)
+		switch {
+		case line == "":
+			base, blockTool = "", ""
+		case strings.HasPrefix(line, "#"):
+			content := strings.TrimLeft(line, "# ")
+			switch {
+			case strings.HasPrefix(content, "version:"):
+				if fields := strings.Fields(strings.TrimPrefix(content, "version:")); len(fields) > 0 {
+					blockTool = fields[0]
+				}
+			case strings.HasPrefix(content, "https://") || strings.HasPrefix(content, "http://"):
+				base = content
+			}
+		default:
+			fields := strings.Fields(line)
+			if blockTool != tool || len(fields) != 2 || fields[1] != basename {
+				continue
+			}
+			if base == "" {
+				return "", "", fmt.Errorf("file %q of %s has no URL defined", basename, tool)
+			}
+			u, err := url.Parse(base)
+			if err != nil {
+				return "", "", err
+			}
+			return fields[0], u.JoinPath(basename).String(), nil
+		}
+	}
+	return "", "", fmt.Errorf("file %q of %s does not exist in checksum database", basename, tool)
+}
+
+// DownloadToolFile downloads a file of the given tool from the URL that the
+// checksum database defines for it, and verifies it against the tool's
+// checksum. A file already at dstPath with that checksum is kept.
+func (db *ChecksumDB) DownloadToolFile(tool, dstPath string) error {
+	_, fileURL, err := db.findToolEntry(tool, filepath.Base(dstPath))
+	if err != nil {
+		return err
+	}
+	return download(fileURL, dstPath, func(path string) error { return db.VerifyTool(tool, path) })
+}
+
 // DownloadFile downloads a file and verifies its checksum.
 func (db *ChecksumDB) DownloadFile(url, dstPath string) error {
-	if err := db.Verify(dstPath); err == nil {
+	return download(url, dstPath, db.Verify)
+}
+
+// download fetches url into dstPath unless verify accepts the file already
+// there, and checks the result with verify.
+func download(url, dstPath string, verify func(string) error) error {
+	if err := verify(dstPath); err == nil {
 		fmt.Printf("%s is up-to-date\n", dstPath)
 		return nil
 	}
@@ -101,7 +178,22 @@ func (db *ChecksumDB) DownloadFile(url, dstPath string) error {
 	if err != nil {
 		return err
 	}
-	return db.Verify(dstPath)
+	return verify(dstPath)
+}
+
+// hashFile returns the hex SHA-256 of a file.
+func hashFile(path string) (string, error) {
+	fd, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer fd.Close()
+
+	h := sha256.New()
+	if _, err := io.Copy(h, bufio.NewReader(fd)); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 type downloadWriter struct {

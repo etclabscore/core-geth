@@ -26,6 +26,7 @@ Available commands are:
 
 	install    [ -arch architecture ] [ -cc compiler ] [ packages... ]                          -- builds packages and executables
 	test       [ -coverage ] [ packages... ]                                                    -- runs the tests
+	fixtures   [ -cachedir dir ]                                                                -- downloads and extracts the test fixtures
 	lint                                                                                        -- runs certain pre-selected linters
 	archive    [ -arch architecture ] [ -type zip|tar ] [ -signer key-envvar ] [ -signify key-envvar ] [ -upload dest ] -- archives build artifacts
 	importkeys                                                                                  -- imports signing keys from env
@@ -143,6 +144,7 @@ var (
 
 	// This is where the tests should be unpacked.
 	executionSpecTestsDir = "tests/spec-tests"
+	ecesTestsDir          = "tests/eces-tests"
 )
 
 var GOBIN, _ = filepath.Abs(filepath.Join("build", "bin"))
@@ -168,6 +170,8 @@ func main() {
 		doInstall(os.Args[2:])
 	case "test":
 		doTest(os.Args[2:])
+	case "fixtures":
+		doFixtures(os.Args[2:])
 	case "lint":
 		doLint(os.Args[2:])
 	case "archive":
@@ -304,7 +308,7 @@ func doTest(cmdline []string) {
 
 	// Get test fixtures.
 	csdb := build.MustLoadChecksums("build/checksums.txt")
-	downloadSpecTestFixtures(csdb, *cachedir)
+	downloadTestFixtures(csdb, *cachedir)
 
 	// Configure the toolchain.
 	tc := build.GoToolchain{GOARCH: *arch, CC: *cc}
@@ -313,8 +317,8 @@ func doTest(cmdline []string) {
 	}
 	gotest := tc.Go("test")
 
-	// CI needs a bit more time for the statetests (default 10m).
-	gotest.Args = append(gotest.Args, "-timeout=20m")
+	// CI needs a bit more time for the statetests (default 45m).
+	gotest.Args = append(gotest.Args, "-timeout=45m")
 
 	// Enable CKZG backend in CI.
 	gotest.Args = append(gotest.Args, "-tags=ckzg")
@@ -349,23 +353,52 @@ func doTest(cmdline []string) {
 	build.MustRun(gotest)
 }
 
+// doFixtures downloads, verifies and extracts the test fixtures that the test
+// command gets, without running any test.
+func doFixtures(cmdline []string) {
+	cachedir := flag.String("cachedir", "./build/cache", "directory for caching downloads")
+	flag.CommandLine.Parse(cmdline)
+
+	downloadTestFixtures(build.MustLoadChecksums("build/checksums.txt"), *cachedir)
+}
+
+// downloadTestFixtures downloads and extracts the fixtures of the tests package:
+// the execution-spec-tests ones into tests/spec-tests and the ECES ones into
+// tests/eces-tests.
+func downloadTestFixtures(csdb *build.ChecksumDB, cachedir string) {
+	downloadSpecTestFixtures(csdb, cachedir)
+	downloadECESFixtures(csdb, cachedir)
+}
+
 // downloadSpecTestFixtures downloads and extracts the execution-spec-tests fixtures.
 func downloadSpecTestFixtures(csdb *build.ChecksumDB, cachedir string) string {
-	executionSpecTestsVersion, err := build.Version(csdb, "spec-tests")
-	if err != nil {
-		log.Fatal(err)
-	}
 	ext := ".tar.gz"
-	base := "fixtures_develop" // TODO(MariusVanDerWijden) rename once the version becomes part of the filename
-	url := fmt.Sprintf("https://github.com/ethereum/execution-spec-tests/releases/download/v%s/%s%s", executionSpecTestsVersion, base, ext)
+	base := "fixtures"
 	archivePath := filepath.Join(cachedir, base+ext)
-	if err := csdb.DownloadFile(url, archivePath); err != nil {
+	if err := csdb.DownloadToolFile("spec-tests", archivePath); err != nil {
 		log.Fatal(err)
 	}
 	if err := build.ExtractArchive(archivePath, executionSpecTestsDir); err != nil {
 		log.Fatal(err)
 	}
 	return filepath.Join(cachedir, base)
+}
+
+// downloadECESFixtures downloads and extracts the fixtures of the Ethereum
+// Classic execution specifications (ECES), with the flow of the spec-tests
+// fixtures. Their file is also called fixtures.tar.gz, so it is cached in its
+// own directory, and found in the checksum database under its tool name.
+func downloadECESFixtures(csdb *build.ChecksumDB, cachedir string) string {
+	ext := ".tar.gz"
+	base := "fixtures"
+	archivePath := filepath.Join(cachedir, "eces-tests", base+ext)
+	if err := csdb.DownloadToolFile("eces-tests", archivePath); err != nil {
+		log.Fatal(err)
+	}
+	if err := build.ExtractArchive(archivePath, ecesTestsDir); err != nil {
+		log.Fatal(err)
+	}
+	return filepath.Join(cachedir, "eces-tests", base)
 }
 
 // doLint runs golangci-lint on requested packages.

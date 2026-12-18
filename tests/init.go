@@ -21,7 +21,6 @@ import (
 	"math/big"
 	"sort"
 
-	"github.com/ethereum/go-ethereum/params/types/coregeth"
 	"github.com/ethereum/go-ethereum/params/types/ctypes"
 	"github.com/ethereum/go-ethereum/params/types/goethereum"
 )
@@ -62,36 +61,6 @@ var Forks = map[string]ctypes.ChainConfigurator{
 		EIP158Block:    big.NewInt(0),
 		ByzantiumBlock: big.NewInt(0),
 	},
-	"ETC_Atlantis": &coregeth.CoreGethChainConfig{
-		NetworkID:          1,
-		Ethash:             new(ctypes.EthashConfig),
-		ChainID:            big.NewInt(61),
-		EIP2FBlock:         big.NewInt(0),
-		EIP7FBlock:         big.NewInt(0),
-		EIP150Block:        big.NewInt(0),
-		EIP155Block:        big.NewInt(0),
-		EIP160FBlock:       big.NewInt(0),
-		EIP161FBlock:       big.NewInt(0),
-		EIP170FBlock:       big.NewInt(0),
-		EIP100FBlock:       big.NewInt(0),
-		EIP140FBlock:       big.NewInt(0),
-		EIP198FBlock:       big.NewInt(0),
-		EIP211FBlock:       big.NewInt(0),
-		EIP212FBlock:       big.NewInt(0),
-		EIP213FBlock:       big.NewInt(0),
-		EIP214FBlock:       big.NewInt(0),
-		EIP658FBlock:       big.NewInt(0),
-		EIP145FBlock:       nil,
-		EIP1014FBlock:      nil,
-		EIP1052FBlock:      nil,
-		EIP1283FBlock:      nil,
-		EIP2200FBlock:      nil, // RePetersburg
-		DisposalBlock:      big.NewInt(0),
-		ECIP1017FBlock:     big.NewInt(5000000), // FIXME(meows) maybe
-		ECIP1017EraRounds:  big.NewInt(5000000),
-		ECIP1010PauseBlock: nil,
-		ECIP1010Length:     nil,
-	},
 	"Constantinople": &goethereum.ChainConfig{
 		Ethash:              new(ctypes.EthashConfig),
 		ChainID:             big.NewInt(1),
@@ -114,36 +83,6 @@ var Forks = map[string]ctypes.ChainConfigurator{
 		ConstantinopleBlock: big.NewInt(0),
 		PetersburgBlock:     big.NewInt(0),
 	},
-	"ETC_Agharta": &coregeth.CoreGethChainConfig{
-		NetworkID:          1,
-		Ethash:             new(ctypes.EthashConfig),
-		ChainID:            big.NewInt(61),
-		EIP2FBlock:         big.NewInt(0),
-		EIP7FBlock:         big.NewInt(0),
-		EIP150Block:        big.NewInt(0),
-		EIP155Block:        big.NewInt(0),
-		EIP160FBlock:       big.NewInt(0),
-		EIP161FBlock:       big.NewInt(0),
-		EIP170FBlock:       big.NewInt(0),
-		EIP100FBlock:       big.NewInt(0),
-		EIP140FBlock:       big.NewInt(0),
-		EIP198FBlock:       big.NewInt(0),
-		EIP211FBlock:       big.NewInt(0),
-		EIP212FBlock:       big.NewInt(0),
-		EIP213FBlock:       big.NewInt(0),
-		EIP214FBlock:       big.NewInt(0),
-		EIP658FBlock:       big.NewInt(0),
-		EIP145FBlock:       big.NewInt(0),
-		EIP1014FBlock:      big.NewInt(0),
-		EIP1052FBlock:      big.NewInt(0),
-		EIP1283FBlock:      big.NewInt(0),
-		PetersburgBlock:    big.NewInt(0),
-		DisposalBlock:      big.NewInt(0),
-		ECIP1017FBlock:     big.NewInt(5000000), // FIXME(meows) maybe
-		ECIP1017EraRounds:  big.NewInt(5000000),
-		ECIP1010PauseBlock: nil,
-		ECIP1010Length:     nil,
-	},
 	"Istanbul": &goethereum.ChainConfig{
 		Ethash:              new(ctypes.EthashConfig),
 		ChainID:             big.NewInt(1),
@@ -155,45 +94,6 @@ var Forks = map[string]ctypes.ChainConfigurator{
 		ConstantinopleBlock: big.NewInt(0),
 		PetersburgBlock:     big.NewInt(0),
 		IstanbulBlock:       big.NewInt(0),
-	},
-	"ETC_Phoenix": &coregeth.CoreGethChainConfig{
-		NetworkID:       1,
-		Ethash:          new(ctypes.EthashConfig),
-		ChainID:         big.NewInt(61),
-		EIP2FBlock:      big.NewInt(0),
-		EIP7FBlock:      big.NewInt(0),
-		EIP150Block:     big.NewInt(0),
-		EIP155Block:     big.NewInt(0),
-		EIP160FBlock:    big.NewInt(0),
-		EIP161FBlock:    big.NewInt(0),
-		EIP170FBlock:    big.NewInt(0),
-		EIP100FBlock:    big.NewInt(0),
-		EIP140FBlock:    big.NewInt(0),
-		EIP198FBlock:    big.NewInt(0),
-		EIP211FBlock:    big.NewInt(0),
-		EIP212FBlock:    big.NewInt(0),
-		EIP213FBlock:    big.NewInt(0),
-		EIP214FBlock:    big.NewInt(0),
-		EIP658FBlock:    big.NewInt(0),
-		EIP145FBlock:    big.NewInt(0),
-		EIP1014FBlock:   big.NewInt(0),
-		EIP1052FBlock:   big.NewInt(0),
-		EIP1283FBlock:   big.NewInt(0),
-		PetersburgBlock: big.NewInt(0),
-		// Istanbul eq, aka Phoenix
-		// ECIP-1088
-		EIP152FBlock:  big.NewInt(0),
-		EIP1108FBlock: big.NewInt(0),
-		EIP1344FBlock: big.NewInt(0),
-		EIP1884FBlock: big.NewInt(0),
-		EIP2028FBlock: big.NewInt(0),
-		EIP2200FBlock: big.NewInt(0), // RePetersburg (=~ re-1283)
-
-		DisposalBlock:      big.NewInt(0),
-		ECIP1017FBlock:     big.NewInt(5000000), // FIXME(meows) maybe
-		ECIP1017EraRounds:  big.NewInt(5000000),
-		ECIP1010PauseBlock: nil,
-		ECIP1010Length:     nil,
 	},
 	"FrontierToHomesteadAt5": &goethereum.ChainConfig{
 		Ethash:         new(ctypes.EthashConfig),
@@ -327,7 +227,7 @@ var Forks = map[string]ctypes.ChainConfigurator{
 		LondonBlock:         big.NewInt(0),
 		ArrowGlacierBlock:   big.NewInt(0),
 	},
-	"ArrowGlacierToMergeAtDiffC0000": &goethereum.ChainConfig{
+	"ArrowGlacierToParisAtDiffC0000": &goethereum.ChainConfig{
 		ChainID:                 big.NewInt(1),
 		HomesteadBlock:          big.NewInt(0),
 		EIP150Block:             big.NewInt(0),
@@ -361,7 +261,7 @@ var Forks = map[string]ctypes.ChainConfigurator{
 		ArrowGlacierBlock:   big.NewInt(0),
 		GrayGlacierBlock:    big.NewInt(0),
 	},
-	"Merge": &goethereum.ChainConfig{
+	"Paris": &goethereum.ChainConfig{
 		ChainID:                       big.NewInt(1),
 		HomesteadBlock:                big.NewInt(0),
 		EIP150Block:                   big.NewInt(0),
@@ -379,111 +279,23 @@ var Forks = map[string]ctypes.ChainConfigurator{
 		TerminalTotalDifficulty:       big.NewInt(0),
 		TerminalTotalDifficultyPassed: true,
 	},
-	"ETC_Magneto": &coregeth.CoreGethChainConfig{
-		NetworkID:       1,
-		Ethash:          new(ctypes.EthashConfig),
-		ChainID:         big.NewInt(61),
-		EIP2FBlock:      big.NewInt(0),
-		EIP7FBlock:      big.NewInt(0),
-		EIP150Block:     big.NewInt(0),
-		EIP155Block:     big.NewInt(0),
-		EIP160FBlock:    big.NewInt(0),
-		EIP161FBlock:    big.NewInt(0),
-		EIP170FBlock:    big.NewInt(0),
-		EIP100FBlock:    big.NewInt(0),
-		EIP140FBlock:    big.NewInt(0),
-		EIP198FBlock:    big.NewInt(0),
-		EIP211FBlock:    big.NewInt(0),
-		EIP212FBlock:    big.NewInt(0),
-		EIP213FBlock:    big.NewInt(0),
-		EIP214FBlock:    big.NewInt(0),
-		EIP658FBlock:    big.NewInt(0),
-		EIP145FBlock:    big.NewInt(0),
-		EIP1014FBlock:   big.NewInt(0),
-		EIP1052FBlock:   big.NewInt(0),
-		EIP1283FBlock:   big.NewInt(0),
-		PetersburgBlock: big.NewInt(0),
-		// Istanbul eq, aka Phoenix
-		// ECIP-1088
-		EIP152FBlock:  big.NewInt(0),
-		EIP1108FBlock: big.NewInt(0),
-		EIP1344FBlock: big.NewInt(0),
-		EIP1884FBlock: big.NewInt(0),
-		EIP2028FBlock: big.NewInt(0),
-		EIP2200FBlock: big.NewInt(0), // RePetersburg (=~ re-1283)
-
-		// Berlin
-		EIP2565FBlock: big.NewInt(0),
-		EIP2929FBlock: big.NewInt(0),
-		EIP2718FBlock: big.NewInt(0),
-		EIP2930FBlock: big.NewInt(0),
-
-		DisposalBlock:      big.NewInt(0),
-		ECIP1017FBlock:     big.NewInt(5000000), // FIXME(meows) maybe
-		ECIP1017EraRounds:  big.NewInt(5000000),
-		ECIP1010PauseBlock: nil,
-		ECIP1010Length:     nil,
-	},
-	"ETC_Mystique": &coregeth.CoreGethChainConfig{
-		NetworkID:       1,
-		Ethash:          new(ctypes.EthashConfig),
-		ChainID:         big.NewInt(61),
-		EIP2FBlock:      big.NewInt(0),
-		EIP7FBlock:      big.NewInt(0),
-		EIP150Block:     big.NewInt(0),
-		EIP155Block:     big.NewInt(0),
-		EIP160FBlock:    big.NewInt(0),
-		EIP161FBlock:    big.NewInt(0),
-		EIP170FBlock:    big.NewInt(0),
-		EIP100FBlock:    big.NewInt(0),
-		EIP140FBlock:    big.NewInt(0),
-		EIP198FBlock:    big.NewInt(0),
-		EIP211FBlock:    big.NewInt(0),
-		EIP212FBlock:    big.NewInt(0),
-		EIP213FBlock:    big.NewInt(0),
-		EIP214FBlock:    big.NewInt(0),
-		EIP658FBlock:    big.NewInt(0),
-		EIP145FBlock:    big.NewInt(0),
-		EIP1014FBlock:   big.NewInt(0),
-		EIP1052FBlock:   big.NewInt(0),
-		EIP1283FBlock:   big.NewInt(0),
-		PetersburgBlock: big.NewInt(0),
-		// Istanbul eq, aka Phoenix
-		// ECIP-1088
-		EIP152FBlock:  big.NewInt(0),
-		EIP1108FBlock: big.NewInt(0),
-		EIP1344FBlock: big.NewInt(0),
-		EIP1884FBlock: big.NewInt(0),
-		EIP2028FBlock: big.NewInt(0),
-		EIP2200FBlock: big.NewInt(0), // RePetersburg (=~ re-1283)
-
-		// Berlin
-		EIP2565FBlock: big.NewInt(0),
-		EIP2929FBlock: big.NewInt(0),
-		EIP2718FBlock: big.NewInt(0),
-		EIP2930FBlock: big.NewInt(0),
-
-		// London
-		/*
-			https://github.com/ethereumclassic/ECIPs/blob/master/_specs/ecip-1104.md
-
-			3529 (Alternative refund reduction) 	#22733 	Include
-			3541 (Reject new contracts starting with the 0xEF byte) 	#22809 	Include
-			1559 (Fee market change) 	#22837 #22896 	Omit
-			3198 (BASEFEE opcode) 	#22837 	Omit
-			3228 (bomb delay) 	#22840 and #22870 	Omit
-		*/
-		EIP3529FBlock: big.NewInt(0),
-		EIP3541FBlock: big.NewInt(0),
-		EIP1559FBlock: nil,
-		EIP3198FBlock: nil,
-		EIP3554FBlock: nil,
-
-		DisposalBlock:      big.NewInt(0),
-		ECIP1017FBlock:     big.NewInt(5000000), // FIXME(meows) maybe
-		ECIP1017EraRounds:  big.NewInt(5000000),
-		ECIP1010PauseBlock: nil,
-		ECIP1010Length:     nil,
+	"Merge": &goethereum.ChainConfig{
+		ChainID:                       big.NewInt(1),
+		HomesteadBlock:                big.NewInt(0),
+		EIP150Block:                   big.NewInt(0),
+		EIP155Block:                   big.NewInt(0),
+		EIP158Block:                   big.NewInt(0),
+		ByzantiumBlock:                big.NewInt(0),
+		ConstantinopleBlock:           big.NewInt(0),
+		PetersburgBlock:               big.NewInt(0),
+		IstanbulBlock:                 big.NewInt(0),
+		MuirGlacierBlock:              big.NewInt(0),
+		BerlinBlock:                   big.NewInt(0),
+		LondonBlock:                   big.NewInt(0),
+		ArrowGlacierBlock:             big.NewInt(0),
+		MergeNetsplitBlock:            big.NewInt(0),
+		TerminalTotalDifficulty:       big.NewInt(0),
+		TerminalTotalDifficultyPassed: true,
 	},
 	"Shanghai": &goethereum.ChainConfig{
 		ChainID:                 big.NewInt(1),
@@ -503,7 +315,7 @@ var Forks = map[string]ctypes.ChainConfigurator{
 		TerminalTotalDifficulty: big.NewInt(0),
 		ShanghaiTime:            u64(0),
 	},
-	"MergeToShanghaiAtTime15k": &goethereum.ChainConfig{
+	"ParisToShanghaiAtTime15k": &goethereum.ChainConfig{
 		ChainID:                 big.NewInt(1),
 		HomesteadBlock:          big.NewInt(0),
 		EIP150Block:             big.NewInt(0),
@@ -520,76 +332,6 @@ var Forks = map[string]ctypes.ChainConfigurator{
 		MergeNetsplitBlock:      big.NewInt(0),
 		TerminalTotalDifficulty: big.NewInt(0),
 		ShanghaiTime:            u64(15_000),
-	},
-	"ETC_Spiral": &coregeth.CoreGethChainConfig{
-		NetworkID:       1,
-		Ethash:          new(ctypes.EthashConfig),
-		ChainID:         big.NewInt(61),
-		EIP2FBlock:      big.NewInt(0),
-		EIP7FBlock:      big.NewInt(0),
-		EIP150Block:     big.NewInt(0),
-		EIP155Block:     big.NewInt(0),
-		EIP160FBlock:    big.NewInt(0),
-		EIP161FBlock:    big.NewInt(0),
-		EIP170FBlock:    big.NewInt(0),
-		EIP100FBlock:    big.NewInt(0),
-		EIP140FBlock:    big.NewInt(0),
-		EIP198FBlock:    big.NewInt(0),
-		EIP211FBlock:    big.NewInt(0),
-		EIP212FBlock:    big.NewInt(0),
-		EIP213FBlock:    big.NewInt(0),
-		EIP214FBlock:    big.NewInt(0),
-		EIP658FBlock:    big.NewInt(0),
-		EIP145FBlock:    big.NewInt(0),
-		EIP1014FBlock:   big.NewInt(0),
-		EIP1052FBlock:   big.NewInt(0),
-		EIP1283FBlock:   big.NewInt(0),
-		PetersburgBlock: big.NewInt(0),
-		// Istanbul eq, aka Phoenix
-		// ECIP-1088
-		EIP152FBlock:  big.NewInt(0),
-		EIP1108FBlock: big.NewInt(0),
-		EIP1344FBlock: big.NewInt(0),
-		EIP1884FBlock: big.NewInt(0),
-		EIP2028FBlock: big.NewInt(0),
-		EIP2200FBlock: big.NewInt(0), // RePetersburg (=~ re-1283)
-
-		// Berlin
-		EIP2565FBlock: big.NewInt(0),
-		EIP2929FBlock: big.NewInt(0),
-		EIP2718FBlock: big.NewInt(0),
-		EIP2930FBlock: big.NewInt(0),
-
-		// London
-		/*
-			https://github.com/ethereumclassic/ECIPs/blob/master/_specs/ecip-1104.md
-
-			3529 (Alternative refund reduction) 	#22733 	Include
-			3541 (Reject new contracts starting with the 0xEF byte) 	#22809 	Include
-			1559 (Fee market change) 	#22837 #22896 	Omit
-			3198 (BASEFEE opcode) 	#22837 	Omit
-			3228 (bomb delay) 	#22840 and #22870 	Omit
-		*/
-		EIP3529FBlock: big.NewInt(0),
-		EIP3541FBlock: big.NewInt(0),
-		EIP1559FBlock: nil,
-		EIP3198FBlock: nil,
-		EIP3554FBlock: nil,
-
-		// Shanghai == Spiral
-		EIP4399FBlock: nil,           // Supplant DIFFICULTY with PREVRANDAO. ETC does not spec 4399 because it's still PoW, and 4399 is only applicable for the PoS system.
-		EIP3651FBlock: big.NewInt(0), // Warm COINBASE (gas reprice)
-		EIP3855FBlock: big.NewInt(0), // PUSH0 instruction
-		EIP3860FBlock: big.NewInt(0), // Limit and meter initcode
-		EIP4895FBlock: nil,           // Beacon chain push withdrawals as operations
-		EIP6049FBlock: big.NewInt(0), // Deprecate SELFDESTRUCT (noop)
-
-		// ETC specifics
-		DisposalBlock:      big.NewInt(0),
-		ECIP1017FBlock:     big.NewInt(5000000), // FIXME(meows) maybe
-		ECIP1017EraRounds:  big.NewInt(5000000),
-		ECIP1010PauseBlock: nil,
-		ECIP1010Length:     nil,
 	},
 	"Cancun": &goethereum.ChainConfig{
 		ChainID:                 big.NewInt(1),
@@ -629,6 +371,13 @@ var Forks = map[string]ctypes.ChainConfigurator{
 		ShanghaiTime:            u64(0),
 		CancunTime:              u64(15_000),
 	},
+}
+
+func init() {
+	// Execution-spec-tests fixtures use the historical upgrade names for
+	// the EIP150 and EIP158 rulesets.
+	Forks["TangerineWhistle"] = Forks["EIP150"]
+	Forks["SpuriousDragon"] = Forks["EIP158"]
 }
 
 // AvailableForks returns the set of defined fork names

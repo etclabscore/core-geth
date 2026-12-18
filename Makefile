@@ -21,7 +21,7 @@ all:
 
 #? test: Run the tests
 test: all
-	$(GORUN) build/ci.go test -timeout 20m
+	$(GORUN) build/ci.go test
 
 # DEPRECATED.
 # No attempt will be made after the Istanbul fork to maintain
@@ -43,56 +43,45 @@ evmone:
 	./build/evmone.sh
 
 # Test EVMC support against various external interpreters.
-test-evmc: hera evmone
-	go test -count 1 ./tests -run TestState -evmc.ewasm=$(ROOT_DIR)/build/_workspace/hera/build/src/libhera.so
-	go test -count 1 ./tests -run TestState -evmc.evm=$(ROOT_DIR)/build/_workspace/evmone/lib/libevmone.so
+test-evmc: hera evmone fixtures
+	go test -count 1 ./tests -run 'TestState|^TestExecutionSpecState$$/^ECES$$' -evmc.ewasm=$(ROOT_DIR)/build/_workspace/hera/build/src/libhera.so
+	go test -count 1 ./tests -run 'TestState|^TestExecutionSpecState$$/^ECES$$' -evmc.evm=$(ROOT_DIR)/build/_workspace/evmone/lib/libevmone.so
 
 clean-evmc:
 	rm -rf ./build/_workspace/hera ./build/_workspace/evmone
 
 test-coregeth-features: \
-	test-coregeth-features-coregeth ## Runs tests specific to multi-geth using Fork/Feature configs.
+	test-coregeth-features-coregeth \
+	test-coregeth-chainspecs-coregeth ## Runs tests specific to multi-geth using Fork/Feature configs.
 
 test-coregeth-consensus: test-coregeth-features-clique-consensus
 
-test-coregeth-features-coregeth:
+test-coregeth-features-coregeth: fixtures
 	@echo "Testing fork/feature/datatype implementation; equivalence - COREGETH."
 	env COREGETH_TESTS_CHAINCONFIG_FEATURE_EQUIVALENCE_COREGETH=on go test -count=1 -timeout 60m ./tests
 
-test-coregeth-features-clique-consensus:
+test-coregeth-features-clique-consensus: fixtures
 	@echo "Testing fork/feature/datatype implementation; equivalence - Clique consensus"
-	env COREGETH_TESTS_CHAINCONFIG_CONSENSUS_EQUIVALENCE_CLIQUE=on go test -count=1 -timeout 60m -run TestState ./tests ## Only run state tests here, since Blockchain tests will care about rewards, etc.
+	env COREGETH_TESTS_CHAINCONFIG_CONSENSUS_EQUIVALENCE_CLIQUE=on go test -count=1 -timeout 60m -run 'TestState|^TestExecutionSpecState$$/^ECES$$' ./tests ## Only run state tests here, since Blockchain tests will care about rewards, etc.
 
-test-coregeth-chainspecs-coregeth: ## Run tests specific to core-geth using coregeth chainspec file configs.
+test-coregeth-chainspecs-coregeth: fixtures ## Run tests specific to core-geth using coregeth chainspec file configs (the Ethereum Classic ones round-tripped through their JSON encoding).
 	@echo "Testing CoreGeth JSON chainspec equivalence."
-	env COREGETH_TESTS_CHAINCONFIG_COREGETH_SPECS=on go test -count=1 ./tests
+	env COREGETH_TESTS_CHAINCONFIG_COREGETH_SPECS=on go test -count=1 -timeout 60m ./tests
+
+#? fixtures: Download, verify and extract the test fixtures into tests/spec-tests and tests/eces-tests
+fixtures:
+	$(GORUN) build/ci.go fixtures
+.PHONY: fixtures
+
+#? test-eces: Run the Ethereum Classic execution spec fixtures (downloads them first)
+test-eces: fixtures
+	go test -count=1 -timeout 60m -run '^(TestExecutionSpecState|TestExecutionSpecBlocktests|TestExecutionSpecTransaction|TestDifficulty)$$/^ECES$$' ./tests
 
 test-coregeth-regression-condensed: geth
 	@echo "Running condensed regression tests (imports) against simulated canonical blockchains."
 	./tests/regression/simulated/test.sh ./tests/regression/simulated/classic-condense-state/classic.conf.json ./tests/regression/simulated/classic-condense-state/export.rlp.gz
 	./tests/regression/simulated/test.sh ./tests/regression/simulated/foundation-condense-state/foundation.conf.json ./tests/regression/simulated/foundation-condense-state/export.rlp.gz
 	./tests/regression/simulated/test.sh ./tests/regression/simulated/foundation-condense-state-2/foundation.conf.json ./tests/regression/simulated/foundation-condense-state-2/export.rlp.gz
-
-tests-generate: tests-generate-state tests-generate-difficulty ## Generate all tests.
-
-tests-generate-state: ## Generate state tests.
-	@echo "Generating state tests."
-	env COREGETH_TESTS_GENERATE_STATE_TESTS=on \
-	env COREGETH_TESTS_CHAINCONFIG_FEATURE_EQUIVALENCE_COREGETH=on \
-	go test -p 1 -v -timeout 60m ./tests -run TestGenStateAll
-	rm -rf ./tests/testdata-etc/GeneralStateTests
-	mv ./tests/testdata_generated/GeneralStateTests ./tests/testdata-etc/GeneralStateTests
-	rm -rf ./tests/testdata-etc/LegacyTests
-	mv ./tests/testdata_generated/LegacyTests ./tests/testdata-etc/LegacyTests
-	rm -rf ./tests/testdata_generated
-
-tests-generate-difficulty: ## Generate difficulty tests.
-	@echo "Generating difficulty tests."
-	env COREGETH_TESTS_GENERATE_DIFFICULTY_TESTS=on \
-	go run build/ci.go test -v -timeout 10m ./tests -run TestDifficultyGen
-	rm -rf ./tests/testdata-etc/DifficultyTests
-	mv ./tests/testdata_generated/DifficultyTests ./tests/testdata-etc/DifficultyTests
-	rm -rf ./tests/testdata_generated
 
 #? lint: Run certain pre-selected linters
 lint: ## Run linters.

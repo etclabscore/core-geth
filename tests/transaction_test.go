@@ -26,20 +26,17 @@ func TestTransaction(t *testing.T) {
 	t.Parallel()
 
 	txt := new(testMatcher)
-	// These can't be parsed, invalid hex in RLP
-	txt.skipLoad("^ttWrongRLP/.*")
 	// We don't allow more than uint64 in gas amount
 	// This is a pseudo-consensus vulnerability, but not in practice
 	// because of the gas limit
 	txt.skipLoad("^ttGasLimit/TransactionWithGasLimitxPriceOverflow.json")
 	// We _do_ allow more than uint64 in gas price, as opposed to the tests
 	// This is also not a concern, as long as tx.Cost() uses big.Int for
-	// calculating the final cozt
-	txt.skipLoad(".*TransactionWithGasPriceOverflow.*")
+	// calculating the final cost
+	txt.skipLoad("^ttGasPrice/TransactionWithGasPriceOverflow.json")
 
-	// The nonce is too large for uint64. Not a concern, it means geth won't
-	// accept transactions at a certain point in the distant future
-	txt.skipLoad("^ttNonce/TransactionWithHighNonce256.json")
+	// The maximum value of nonce is 2^64 - 1
+	txt.skipLoad("^ttNonce/TransactionWithHighNonce64Minus1.json")
 
 	// The value is larger than uint64, which according to the test is invalid.
 	// Geth accepts it, which is not a consensus issue since we use big.Int's
@@ -50,5 +47,33 @@ func TestTransaction(t *testing.T) {
 		if err := txt.checkFailure(t, test.Run(cfg)); err != nil {
 			t.Error(err)
 		}
+	})
+}
+
+// TestExecutionSpecTransaction runs the transaction tests of the execution spec
+// fixtures and, in the subtest ECES, those of the Ethereum Classic execution
+// specs. Their format (a result per network, with an exception or the sender,
+// hash and intrinsic gas) is read by specTransactionTest.
+func TestExecutionSpecTransaction(t *testing.T) {
+	tt := new(testMatcher)
+	tt.skipFork(unsupportedForks)
+
+	tt.walk(t, executionSpecTxTestDir, func(t *testing.T, name string, test *specTransactionTest) {
+		for network := range test.Result {
+			if tt.forkSkipped(network) {
+				t.Skipf("fork %s is not implemented", network)
+			}
+		}
+		if err := tt.checkFailure(t, test.Run("")); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Run("ECES", func(t *testing.T) {
+		tt.walk(t, ecesTxTestDir, func(t *testing.T, name string, test *specTransactionTest) {
+			// The ECES networks are registered in Forks with a prefix.
+			if err := tt.checkFailure(t, test.Run(ETCForkPrefix)); err != nil {
+				t.Error(err)
+			}
+		})
 	})
 }

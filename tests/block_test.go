@@ -18,10 +18,8 @@ package tests
 
 import (
 	"math/rand"
-	"runtime"
 	"testing"
 
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/rawdb"
 )
 
@@ -54,44 +52,79 @@ func TestBlockchain(t *testing.T) {
 	// using 4.6 TGas
 	bt.skipLoad(`.*randomStatetest94.json.*`)
 
-	bt.walk(t, blockTestDir, func(t *testing.T, name string, test *BlockTest) {
-		if runtime.GOARCH == "386" && runtime.GOOS == "windows" && rand.Int63()%2 == 0 {
-			t.Skip("test (randomly) skipped on 32-bit windows")
-		}
-		execBlockTest(t, bt, test)
-	})
-	// There is also a LegacyTests folder, containing blockchain tests generated
-	// prior to Istanbul. However, they are all derived from GeneralStateTests,
-	// which run natively, so there's no reason to run them here.
+	// This directory contains no test.
+	bt.skipLoad(`.*\.meta/.*`)
+
+	// Broken tests: these expect the collision rules of the Paris fork.
+	bt.skipLoad(`RevertInCreateInInit`)
+	bt.skipLoad(`InitCollisionParis`)
+	bt.skipLoad(`dynamicAccountOverwriteEmpty_Paris`)
+	bt.skipLoad(`create2collisionStorageParis`)
+
+	// The fixtures carry forks the client does not implement.
+	bt.skipFork(unsupportedForks)
+
+	// The pre-Cancun state and blockchain tests are frozen in LegacyTests/Cancun.
+	// go-ethereum does not run them, the client does.
+	for _, dir := range []string{blockTestDir, legacyCancunBlockTestDir} {
+		bt.walk(t, dir, func(t *testing.T, name string, test *BlockTest) {
+			execBlockTest(t, bt, test)
+		})
+	}
+	// LegacyTests/Constantinople also holds blockchain tests generated before
+	// Istanbul; they derive from GeneralStateTests, which run natively, so they
+	// are not run here.
 }
 
-// TestExecutionSpecBlocktests runs the test fixtures from execution-spec-tests.
+// TestExecutionSpecBlocktests runs the test fixtures from execution-spec-tests
+// and, in the subtest ECES, those of the Ethereum Classic execution specs.
 func TestExecutionSpecBlocktests(t *testing.T) {
-	if !common.FileExist(executionSpecBlockchainTestDir) {
-		t.Skipf("directory %s does not exist", executionSpecBlockchainTestDir)
-	}
 	bt := new(testMatcher)
+	bt.skipFork(unsupportedForks)
 
 	bt.walk(t, executionSpecBlockchainTestDir, func(t *testing.T, name string, test *BlockTest) {
 		execBlockTest(t, bt, test)
 	})
+	t.Run("ECES", func(t *testing.T) {
+		bt.walk(t, ecesBlockchainTestDir, func(t *testing.T, name string, test *BlockTest) {
+			// The ECES networks are registered in Forks with a prefix.
+			test.json.Network = ETCForkPrefix + test.json.Network
+			execBlockTest(t, bt, test)
+		})
+	})
 }
 
 func execBlockTest(t *testing.T, bt *testMatcher, test *BlockTest) {
-	if err := bt.checkFailure(t, test.Run(false, rawdb.HashScheme, nil, nil)); err != nil {
-		t.Errorf("test in hash mode without snapshotter failed: %v", err)
-		return
+	if bt.forkSkipped(test.Network()) {
+		t.Skipf("fork %s is not implemented", test.Network())
 	}
-	if err := bt.checkFailure(t, test.Run(true, rawdb.HashScheme, nil, nil)); err != nil {
-		t.Errorf("test in hash mode with snapshotter failed: %v", err)
-		return
+	// If -short flag is used, we don't execute all four permutations, only one.
+	executionMask := 0xf
+	if testing.Short() {
+		executionMask = (1 << (rand.Int63() & 4))
 	}
-	if err := bt.checkFailure(t, test.Run(false, rawdb.PathScheme, nil, nil)); err != nil {
-		t.Errorf("test in path mode without snapshotter failed: %v", err)
-		return
+	if executionMask&0x1 != 0 {
+		if err := bt.checkFailure(t, test.Run(false, rawdb.HashScheme, nil, nil)); err != nil {
+			t.Errorf("test in hash mode without snapshotter failed: %v", err)
+			return
+		}
 	}
-	if err := bt.checkFailure(t, test.Run(true, rawdb.PathScheme, nil, nil)); err != nil {
-		t.Errorf("test in path mode with snapshotter failed: %v", err)
-		return
+	if executionMask&0x2 != 0 {
+		if err := bt.checkFailure(t, test.Run(true, rawdb.HashScheme, nil, nil)); err != nil {
+			t.Errorf("test in hash mode with snapshotter failed: %v", err)
+			return
+		}
+	}
+	if executionMask&0x4 != 0 {
+		if err := bt.checkFailure(t, test.Run(false, rawdb.PathScheme, nil, nil)); err != nil {
+			t.Errorf("test in path mode without snapshotter failed: %v", err)
+			return
+		}
+	}
+	if executionMask&0x8 != 0 {
+		if err := bt.checkFailure(t, test.Run(true, rawdb.PathScheme, nil, nil)); err != nil {
+			t.Errorf("test in path mode with snapshotter failed: %v", err)
+			return
+		}
 	}
 }

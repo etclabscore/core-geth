@@ -8,8 +8,7 @@ COPY . /src
 WORKDIR /src
 
 RUN set -e; \
-    for sub in tests/testdata:https://github.com/ethereum/tests \
-               tests/testdata-etc:https://github.com/etclabscore/tests; do \
+    for sub in tests/testdata:https://github.com/ethereum/tests; do \
       dir="${sub%%:*}"; url="${sub#*:}"; \
       if [ -z "$(ls -A "$dir" 2>/dev/null)" ]; then \
         rev="$(git ls-tree HEAD "$dir" | awk '{print $3}')"; \

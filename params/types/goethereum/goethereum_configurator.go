@@ -443,6 +443,17 @@ func (c *ChainConfig) SetEIP2537Transition(n *uint64) error {
 	return nil
 }
 
+func (c *ChainConfig) GetMLDSAPrecompileTransition() *uint64 {
+	return nil
+}
+
+func (c *ChainConfig) SetMLDSAPrecompileTransition(n *uint64) error {
+	if n != nil {
+		return ctypes.ErrUnsupportedConfigFatal
+	}
+	return nil
+}
+
 func (c *ChainConfig) GetECBP1100Transition() *uint64 {
 	return bigNewU64(c.ecbp1100Transition)
 }

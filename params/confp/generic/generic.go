@@ -20,6 +20,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
+	"strings"
 
 	"github.com/ethereum/go-ethereum/params/types/coregeth"
 	"github.com/ethereum/go-ethereum/params/types/ctypes"
@@ -58,6 +60,7 @@ var (
 		"requireBlockHashes", "config.requireBlockHashes",
 		"eip2FBlock", "config.eip2FBlock",
 		"supportedProtocolVersions", "config.supportedProtocolVersions",
+		"mldsaPrecompileBlock", "config.mldsaPrecompileBlock",
 	}
 	// Fields unknown for etclabscore/core-geth.
 	coregethSchemaMustNot = []string{
@@ -78,10 +81,51 @@ var (
 		"engine",
 		"genesis.seal",
 		"networkId", "config.networkId",
+		"mldsaPrecompileBlock", "config.mldsaPrecompileBlock",
 	}
 )
 
+// goethereumOnlySchemaKeys identifies fields that would be silently discarded
+// if an Ethereum-form configuration were inferred as Core-Geth from ML-DSA alone.
+func goethereumOnlySchemaKeys() []string {
+	known := make(map[string]bool)
+	core := reflect.TypeOf(coregeth.CoreGethChainConfig{})
+	for i := 0; i < core.NumField(); i++ {
+		name := strings.SplitN(core.Field(i).Tag.Get("json"), ",", 2)[0]
+		if name != "" && name != "-" {
+			known[name] = true
+		}
+	}
+	var keys []string
+	geth := reflect.TypeOf(goethereum.ChainConfig{})
+	for i := 0; i < geth.NumField(); i++ {
+		name := strings.SplitN(geth.Field(i).Tag.Get("json"), ",", 2)[0]
+		if name != "" && name != "-" && !known[name] {
+			keys = append(keys, name, "config."+name)
+		}
+	}
+	return keys
+}
+
+var mldsaIncompatibleSchemaKeys = goethereumOnlySchemaKeys()
+
 func UnmarshalChainConfigurator(input []byte) (ctypes.ChainConfigurator, error) {
+	// An explicit ML-DSA field selects Core-Geth's fork schema. Reject known
+	// Ethereum-only fields rather than dropping other consensus rules. Inputs
+	// without ML-DSA retain the existing inference behavior.
+	hasMLDSA, err := asMapHasAnyKey(input, []string{"mldsaPrecompileBlock", "config.mldsaPrecompileBlock"})
+	if err != nil {
+		return nil, err
+	}
+	if hasMLDSA {
+		incompatible, err := asMapHasAnyKey(input, mldsaIncompatibleSchemaKeys)
+		if err != nil {
+			return nil, err
+		}
+		if incompatible {
+			return nil, errors.New("ML-DSA configuration mixes incompatible fork schemas")
+		}
+	}
 	var cases = []struct {
 		cnf        ctypes.ChainConfigurator
 		sufficient []string

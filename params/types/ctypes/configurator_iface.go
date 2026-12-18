@@ -141,6 +141,9 @@ type ProtocolSpecifier interface {
 	GetEIP2537Transition() *uint64
 	SetEIP2537Transition(n *uint64) error
 
+	GetMLDSAPrecompileTransition() *uint64
+	SetMLDSAPrecompileTransition(n *uint64) error
+
 	GetECBP1100Transition() *uint64
 	SetECBP1100Transition(n *uint64) error
 	GetECBP1100DeactivateTransition() *uint64

@@ -418,6 +418,19 @@ func (c *CoreGethChainConfig) SetEIP2537Transition(n *uint64) error {
 	return nil
 }
 
+func (c *CoreGethChainConfig) GetMLDSAPrecompileTransition() *uint64 {
+	return c.MLDSAPrecompileBlock
+}
+
+func (c *CoreGethChainConfig) SetMLDSAPrecompileTransition(n *uint64) error {
+	if n == nil {
+		c.MLDSAPrecompileBlock = nil
+	} else {
+		c.MLDSAPrecompileBlock = newU64(*n)
+	}
+	return nil
+}
+
 func (c *CoreGethChainConfig) GetECBP1100Transition() *uint64 {
 	return bigNewU64(c.ECBP1100FBlock)
 }

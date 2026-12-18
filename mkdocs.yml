@@ -28,9 +28,6 @@ theme:
   icon:
     repo: fontawesome/brands/github
 
-  # Don't include MkDocs' JavaScript
-  include_search_page: false
-
   features:
     - navigation.tabs
     - navigation.tabs.sticky
@@ -39,6 +36,7 @@ theme:
     # - navigation.instant
     - navigation.tracking
     - navigation.top
+    - content.action.edit
 
 extra_css:
   - assets/css/extra.css
@@ -57,17 +55,19 @@ markdown_extensions:
   - abbr
   - admonition
   - attr_list
-  - codehilite
   - def_list
   - footnotes
   # - meta
   - smarty
   - toc:
       permalink: true
-  - pymdownx.emoji
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
   - pymdownx.superfences
   - pymdownx.details
-  - pymdownx.tabbed
+  - pymdownx.tabbed:
+      alternate_style: true
   - pymdownx.magiclink:
       repo_url_shortener: true
       repo_url_shorthand: true

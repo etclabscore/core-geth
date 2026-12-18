@@ -1,0 +1,188 @@
+# Notes that fork_delta.py adds to the report of adapted picks, keyed by the
+# go-ethereum commit (12 hex digits).
+#
+#   upstream:  what the go-ethereum change does, written from its pull request
+#              and its diff. What core-geth takes and leaves out comes from the
+#              core-geth commit message, not from here.
+#   interdiff: the hash of the interdiff when the note was last checked.
+#              fork_delta.py prints the current hash. When a pick changes, the
+#              hashes differ and the report flags the note for review.
+
+picks:
+  550ca91b1794:
+    pr: 33860
+    upstream: >-
+      VerifyEIP1559Header returns an error when the parent of a London header
+      has no base fee, instead of passing it to CalcBaseFee, which reads it.
+    interdiff: 1f623cf11723
+
+  0d4c38865e9c:
+    pr: 29520
+    upstream: >-
+      Removes the account reset from the state: creating a contract at an
+      address that already has an account no longer replaces its state object.
+      A new createContractChange journal entry marks the account as a contract
+      created in the current transaction. EIP-6780 uses that mark: SELFDESTRUCT
+      deletes an account only if its contract was created in the same
+      transaction.
+    interdiff: c4d7847245b8
+
+  f808d7357ed4:
+    pr: 30078
+    upstream: >-
+      Implements EIP-7702. A new transaction type (0x04) carries a list of
+      signed authorizations. Each valid authorization writes a delegation
+      designator (0xef0100 followed by an address) into the code of the
+      account that signed it, and code execution on that account runs the code
+      at the delegated address. The change covers the transaction type and
+      signer, authorization processing and intrinsic gas in the state
+      transition, code resolution and the extra gas of the CALL family in the
+      EVM, txpool validation and the RPC transaction arguments.
+    interdiff: 1356a5a52e2b
+
+  06dfb42365a3:
+    pr: 30926
+    upstream: >-
+      Fixes found while regenerating the Prague RPC tests: the r and s values
+      of an authorization are encoded as hex, the requestsRoot header field is
+      renamed requestsHash, and eth_call accepts authorizationList.
+    interdiff: 011e29edc0f4
+
+  9d4b29f29165:
+    pr: 30933
+    upstream: >-
+      Renames the exported EIP-7702 API. Authorization becomes
+      SetCodeAuthorization and SignAuth becomes SignSetCode, which now takes
+      the key first and the authorization second.
+    interdiff: ac61121e0879
+
+  f1e6372eeadf:
+    pr: 30935
+    upstream: >-
+      Follow-up to #30933: the internal APIs use the SetCode prefix too, so
+      the AuthList field of Message and the AuthList method of Transaction
+      become SetCodeAuthorizations.
+    interdiff: f2ccfa198fe3
+
+  04a336aee8a9:
+    pr: 30982
+    upstream: >-
+      Changes the chain ID of SetCodeTx and of SetCodeAuthorization from
+      uint64 to uint256, so an authorization encodes chainId as a 256-bit hex
+      value.
+    interdiff: 1c9736d22423
+
+  a50cac5bbe1a:
+    pr: 31089
+    upstream: >-
+      Follows the EIP-7702 change in ethereum/EIPs#9248: EXTCODESIZE,
+      EXTCODECOPY and EXTCODEHASH on a delegated account act on the delegation
+      designator itself instead of the delegated code. The 7702 variants of
+      those opcodes are removed.
+    interdiff: a217c8e6c9f8
+
+  7a56135d76f3:
+    pr: 36178
+    upstream: >-
+      EIP-3607 rejects transactions from senders that have code, and EIP-7702
+      exempts a valid delegation designator from Prague on. preCheck applied
+      the exemption at every fork. It now applies it only from Prague, as the
+      execution specs do. Before Prague only a genesis allocation can give a
+      sender a designator.
+    interdiff: 0455d74dca50
+
+  80b8d7a13c20:
+    pr: 31434
+    upstream: >-
+      Replaces the chain of signer types, one per fork, each wrapping the
+      previous one, with a single signer that holds the set of transaction
+      types it accepts. The set can also leave out legacy transactions.
+    interdiff: 4ae3997e677e
+
+  2dfea58b921a:
+    pr: 35588
+    upstream: >-
+      The signer rejects transaction types whose fork is not active, but
+      eth_call and state tests do not go through it, so they accepted those
+      types early. preCheck now rejects access list, blob and set code
+      transactions before Berlin, Cancun and Prague respectively.
+    interdiff: 5f2fe3341b1b
+
+  cdb66c89d6f8:
+    pr: 31073
+    upstream: >-
+      Adds set code transactions to the legacy pool. An account with a
+      delegation can have its balance and nonce changed by other accounts'
+      transactions, so the pool allows it a single in-flight transaction, and
+      the same holds for an account with a pending authorization. A set code
+      transaction is rejected if one of its authorities has transactions in
+      the pool. The pool tracks the authorities of pooled transactions and
+      drops them when a transaction is replaced.
+    interdiff: 531188a087d2
+
+  0c2ad076734e:
+    pr: 31373
+    upstream: >-
+      Makes the result of #31073 independent of the order of arrival. A set
+      code transaction was rejected if an authority already had a transaction
+      in the pool, while the same two transactions in the opposite order were
+      both accepted. Now an authority may have one pending or queued
+      transaction, whichever arrives first.
+    interdiff: ab7ebc7cc5a8
+
+  c49aadc4b628:
+    pr: 31336
+    upstream: >-
+      eth_createAccessList no longer lists the authorities of valid
+      authorizations, which EIP-7702 already warms during execution, so a
+      transaction built from the result does not pay for them twice. The
+      access list tracer takes an explicit set of addresses to exclude, and
+      the call fails when its gas cannot cover all the authorizations.
+    interdiff: 47f6205d68cd
+
+  a37c97d9d9da:
+    pr: 35695
+    upstream: >-
+      eth_simulateV1, debug_traceCall and eth_createAccessList panicked on a
+      nil pointer when a call had an authorization list or blob hashes and no
+      "to". CallDefaults now rejects such a call with ErrSetCodeTxCreate or
+      ErrBlobTxCreate, and setDefaults treats an empty authorization list like
+      a non-empty one.
+    interdiff: 7a8bd4dcca15
+
+  d5e5111d3eeb:
+    pr: 35307
+    upstream: >-
+      Clef and the external signer dropped the EIP-7702 authorization list,
+      because SendTxArgs had no field for it, so a set code request was signed
+      as a plain dynamic fee transaction. SendTxArgs gets the field, its
+      ToTransaction builds a SetCodeTx when the list is present, and the
+      external signer passes the list on.
+    interdiff: 5ff532a8f0b7
+
+  afc39ecb8a5c:
+    pr: 36192
+    upstream: >-
+      t9n, the transaction validation mode of evm, had its own incomplete copy
+      of the gas limit cap check and no EIP-7702 checks, so it reported as
+      valid transactions that block execution rejects. It now calls
+      CheckGasLimitCap and CheckSetCodeTx, the helpers that preCheck and the
+      txpool share since #36162.
+    interdiff: 2d0301e6e3b8
+
+  0b21c4a63300:
+    pr: 32080
+    upstream: >-
+      When a called account has a delegation designator, the prestate tracer
+      also adds the account it delegates to, so the trace includes the code
+      that runs.
+    interdiff: 72c799bbce9c
+
+  e6d34c1fee40:
+    pr: 33050
+    upstream: >-
+      In diff mode the prestate tracer reported every account that ran
+      SELFDESTRUCT as deleted. From Cancun, EIP-6780 deletes only an account
+      created in the same transaction, so the tracer no longer reports a
+      pre-existing contract as deleted.
+    interdiff: 0ae453a94007

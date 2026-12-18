@@ -1,0 +1,85 @@
+# DO NOT MERGE. This workflow, and .github/fork-delta with it, belong to a
+# temporary commit of forks/wasp. Drop that commit before merging. Devnet
+# branches cut from forks/wasp carry it too, but do not publish.
+name: Fork delta report
+
+on:
+  push:
+    branches:
+      - forks/wasp
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-delta-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    name: Publish the delta report
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/forks/wasp'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+
+      - run: pip install pyyaml==6.0.5
+
+      - name: Fetch the go-ethereum commits picked by the branch
+        run: |
+          # The base is the master of the upstream repository, the parent when
+          # this runs on a fork, since a fork's own master may lag behind.
+          upstream=$(gh api "repos/${{ github.repository }}" --jq '.parent.full_name // .full_name')
+          git fetch --no-tags "https://github.com/$upstream.git" master:refs/remotes/base/master
+          shas=()
+          for sha in $(git log --format=%b base/master..HEAD |
+              sed -nE 's/.*(cherry picked from commit|Partial cherry-pick of go-ethereum) ([0-9a-f]{7,40}).*/\2/p' | sort -u); do
+            if [ ${#sha} -lt 40 ]; then
+              sha=$(gh api "repos/ethereum/go-ethereum/commits/$sha" --jq .sha)
+            fi
+            shas+=("$sha")
+          done
+          git fetch --no-tags --depth=2 https://github.com/ethereum/go-ethereum.git "${shas[@]}"
+
+      - name: Generate the report
+        run: |
+          page="Delta-from-go-ethereum-${BRANCH//\//-}"
+          echo "PAGE=$page" >> "$GITHUB_ENV"
+          python3 .github/fork-delta/fork_delta.py --check \
+            --repo . --base base/master --head HEAD \
+            --title "$BRANCH: delta from go-ethereum" \
+            --repo-url "https://github.com/${{ github.repository }}" \
+            --out "$RUNNER_TEMP/$page.md"
+
+      - name: Publish it to the wiki
+        run: |
+          git clone --depth=1 "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.wiki.git" "$RUNNER_TEMP/wiki"
+          cp "$RUNNER_TEMP/$PAGE.md" "$RUNNER_TEMP/wiki/$PAGE.md"
+          cd "$RUNNER_TEMP/wiki"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$PAGE.md"
+          git commit -m "$PAGE: $BRANCH at ${GITHUB_SHA::9}"
+          git push
+
+  reminder:
+    name: Drop the DO NOT MERGE commit before merging
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::error::This branch carries the DO NOT MERGE commit that publishes the fork delta report. Drop it before merging."
+          exit 1

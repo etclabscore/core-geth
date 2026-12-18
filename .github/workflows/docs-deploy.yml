@@ -19,9 +19,12 @@ jobs:
     name: Deploy docs
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions/setup-python@v2
+      - uses: actions/checkout@v7
         with:
-          python-version: 3.x
+          # git-revision-date-localized reads the date of each page from the history.
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
       - run: pip install -r requirements-mkdocs.txt
       - run: mkdocs gh-deploy --force

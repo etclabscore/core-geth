@@ -19,6 +19,7 @@ package coregeth
 import (
 	"encoding/json"
 	"math"
+	"math/big"
 	"reflect"
 	"testing"
 )
@@ -94,5 +95,32 @@ func TestETCGenesisConfigCoreGethSchema(t *testing.T) {
 	c := decodeETCConfig(t, `{"networkId": 7, "chainId": 63, "eip2FBlock": 5, "ecbp1100FBlock": 10, "ethash": {}}`)
 	if c.NetworkID != 7 || c.EIP2FBlock.Uint64() != 5 || c.ECBP1100FBlock.Uint64() != 10 || c.Ethash == nil {
 		t.Errorf("core-geth schema: %+v", c)
+	}
+}
+
+// waspBlock sets the transitions of Wasp at its block. The EIP-1559 fee
+// parameters of Wasp are set with or without it.
+func TestETCGenesisConfigWasp(t *testing.T) {
+	c := decodeETCConfig(t, `{"chainId": 63, "spiralBlock": 0, "waspBlock": 10}`)
+	for name, b := range map[string]*big.Int{
+		"EIP-1153": c.EIP1153FBlock, "EIP-1559": c.EIP1559FBlock, "EIP-5656": c.EIP5656FBlock,
+		"EIP-6780": c.EIP6780FBlock, "EIP-7702": c.EIP7702FBlock,
+	} {
+		if b == nil || b.Uint64() != 10 {
+			t.Errorf("%s: have %v, want 10", name, b)
+		}
+	}
+	if c.EIP3198FBlock != nil {
+		t.Errorf("EIP-3198: have %v, want none", c.EIP3198FBlock)
+	}
+	for _, input := range []string{`{"spiralBlock": 0, "waspBlock": 10}`, `{"spiralBlock": 0}`} {
+		c := decodeETCConfig(t, input)
+		if c.GetElasticityMultiplier() != 1 || c.GetEIP1559InitialBaseFee() != 0 {
+			t.Errorf("%s: elasticity multiplier %d, initial base fee %d, want 1, 0",
+				input, c.GetElasticityMultiplier(), c.GetEIP1559InitialBaseFee())
+		}
+	}
+	if c := decodeETCConfig(t, `{"spiralBlock": 0}`); c.EIP1559FBlock != nil || c.EIP7702FBlock != nil {
+		t.Errorf("Wasp set without waspBlock: %+v", c)
 	}
 }

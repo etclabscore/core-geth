@@ -46,6 +46,7 @@ var ETCGenesisForkKeys = []string{
 	"magnetoBlock",
 	"mystiqueBlock",
 	"spiralBlock",
+	"waspBlock",
 }
 
 // etcGenesisDefaultEraRounds is the ECIP-1017 era length when the config does
@@ -71,6 +72,7 @@ type etcGenesisConfig struct {
 	Magneto    *uint64 `json:"magnetoBlock"`
 	Mystique   *uint64 `json:"mystiqueBlock"`
 	Spiral     *uint64 `json:"spiralBlock"`
+	Wasp       *uint64 `json:"waspBlock"`
 }
 
 // UnmarshalJSON reads a config in the core-geth schema or, when it has any of
@@ -133,6 +135,7 @@ func (conf *etcGenesisConfig) translate() *CoreGethChainConfig {
 	set(conf.Magneto, &c.EIP2565FBlock, &c.EIP2718FBlock, &c.EIP2929FBlock, &c.EIP2930FBlock)
 	set(conf.Mystique, &c.EIP3529FBlock, &c.EIP3541FBlock)
 	set(conf.Spiral, &c.EIP3651FBlock, &c.EIP3855FBlock, &c.EIP3860FBlock, &c.EIP6049FBlock)
+	set(conf.Wasp, &c.EIP1153FBlock, &c.EIP1559FBlock, &c.EIP5656FBlock, &c.EIP6780FBlock, &c.EIP7702FBlock)
 
 	// The EIP-1559 fee parameters of Wasp, as in the Classic and Mordor
 	// configs. They take effect only from the EIP-1559 transition.

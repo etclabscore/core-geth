@@ -105,3 +105,25 @@ func TestETCGenesisInitPrivate(t *testing.T) {
 		"c = admin.nodeInfo.protocols.eth.config; [c.eip150Block, c.eip3855FBlock === undefined, c.ecip1017EraRounds]",
 		`\[7, true, 5000000\]`)
 }
+
+// Tests that a node started from a file with waspBlock runs Wasp from that
+// block: EIP-1559 with the initial base fee of Wasp, 0, and EIP-7702.
+func TestETCGenesisInitWasp(t *testing.T) {
+	t.Parallel()
+	config := map[string]interface{}{"chainId": 4243}
+	for _, k := range []string{
+		"homesteadBlock", "gasRepriceBlock", "dieHardBlock", "gothamBlock", "defuseDifficultyBombBlock",
+		"atlantisBlock", "aghartaBlock", "phoenixBlock", "thanosBlock", "magnetoBlock", "mystiqueBlock",
+		"spiralBlock", "waspBlock",
+	} {
+		config[k] = 0
+	}
+	file := writeETCGenesis(t, config, map[string]interface{}{
+		"gasLimit":   "0x2fefd8",
+		"difficulty": "0x20000",
+		"alloc":      map[string]interface{}{},
+	})
+	runETCGenesis(t, file,
+		"c = admin.nodeInfo.protocols.eth.config; [eth.getBlock(0).baseFeePerGas.toString(), c.eip1559FBlock, c.eip7702FBlock, c.eip3198FBlock === undefined]",
+		`\["0", 0, 0, true\]`)
+}

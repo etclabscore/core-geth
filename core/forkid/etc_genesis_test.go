@@ -249,3 +249,33 @@ func TestETCGenesisNoConfig(t *testing.T) {
 		t.Errorf("config %T %+v, want an empty go-ethereum config", g.Config, g.Config)
 	}
 }
+
+// A mainnet file with waspBlock gives the config and the fork identifiers of
+// the --classic preset with the transitions of Wasp at that block.
+func TestETCGenesisWasp(t *testing.T) {
+	const wasp = 25_000_000
+	m := mainnetETCGenesis(t)
+	m["config"].(map[string]interface{})["waspBlock"] = wasp
+	g := decodeETCGenesis(t, m)
+
+	preset := *params.ClassicChainConfig
+	for _, f := range []**big.Int{
+		&preset.EIP1153FBlock, &preset.EIP1559FBlock, &preset.EIP5656FBlock,
+		&preset.EIP6780FBlock, &preset.EIP7702FBlock,
+	} {
+		*f = big.NewInt(wasp)
+	}
+	if have, want := etcConfigJSON(t, g.Config, true), etcConfigJSON(t, &preset, false); !reflect.DeepEqual(have, want) {
+		t.Errorf("config differs from the preset with Wasp:\nhave %v\nwant %v", have, want)
+	}
+	block := core.GenesisToBlock(g, nil)
+	presetBlock := core.GenesisToBlock(params.DefaultClassicGenesisBlock(), nil)
+	for _, head := range []uint64{wasp - 1, wasp} {
+		if have, want := NewID(g.Config, block, head, 0), NewID(&preset, presetBlock, head, 0); have != want {
+			t.Errorf("fork id at block %d: have %v, preset %v", head, have, want)
+		}
+	}
+	if NewID(g.Config, block, wasp-1, 0) == NewID(g.Config, block, wasp, 0) {
+		t.Error("the fork id does not change at waspBlock")
+	}
+}

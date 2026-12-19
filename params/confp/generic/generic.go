@@ -50,6 +50,16 @@ func (c GenericCC) DAOSupport() bool {
 	panic(fmt.Sprintf("uimplemented DAO logic, config: %v", c.ChainConfigurator))
 }
 
+// etcGenesisSchemaSuffice are the keys that mark a genesis file in the Ethereum
+// Classic genesis format: the fork keys of its config.
+var etcGenesisSchemaSuffice = func() []string {
+	keys := make([]string, len(coregeth.ETCGenesisForkKeys))
+	for i, k := range coregeth.ETCGenesisForkKeys {
+		keys[i] = "config." + k
+	}
+	return keys
+}()
+
 // Following vars define sufficient JSON schema keys for configurator type inference.
 var (
 	// Fields known (and unique, if possible) to etclabscore/core-geth.
@@ -87,6 +97,10 @@ func UnmarshalChainConfigurator(input []byte) (ctypes.ChainConfigurator, error) 
 		sufficient []string
 		negates    []string
 	}{
+		// The Ethereum Classic genesis format shares chainId and networkId
+		// with the other schemas, so it is detected first. Its config is
+		// read by CoreGethChainConfig.UnmarshalJSON.
+		{&coregeth.CoreGethChainConfig{}, etcGenesisSchemaSuffice, nil},
 		{&coregeth.CoreGethChainConfig{}, coregethSchemaSuffice, coregethSchemaMustNot},
 		{&goethereum.ChainConfig{}, goethereumSchemaSuffice, goethereumSchemaMustNot},
 	}

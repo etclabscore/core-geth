@@ -56,3 +56,23 @@ result:
 		}
 	}
 }
+
+// A genesis file whose config has a fork key of the Ethereum Classic genesis
+// format is read in that format, although its chainId alone would select the
+// go-ethereum schema. A fork key outside config does not select it.
+func TestUnmarshalChainConfiguratorETC(t *testing.T) {
+	c, err := UnmarshalChainConfigurator([]byte(`{"config": {"chainId": 63, "homesteadBlock": 0, "gasRepriceBlock": 0, "dieHardBlock": 0}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.(*coregeth.CoreGethChainConfig); !ok {
+		t.Fatalf("config of type %T, want *coregeth.CoreGethChainConfig", c)
+	}
+	c, err = UnmarshalChainConfigurator([]byte(`{"difficulty": "0x1", "spiralBlock": 5, "config": {"chainId": 1, "homesteadBlock": 0}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.(*goethereum.ChainConfig); !ok {
+		t.Fatalf("config of type %T, want *goethereum.ChainConfig", c)
+	}
+}

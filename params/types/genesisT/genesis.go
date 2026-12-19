@@ -245,6 +245,14 @@ func (g *Genesis) SetEIP6780Transition(n *uint64) error {
 	return g.Config.SetEIP6780Transition(n)
 }
 
+func (g *Genesis) GetEIP7939Transition() *uint64 {
+	return g.Config.GetEIP7939Transition()
+}
+
+func (g *Genesis) SetEIP7939Transition(n *uint64) error {
+	return g.Config.SetEIP7939Transition(n)
+}
+
 func (g *Genesis) GetEIP4788Transition() *uint64 {
 	return g.Config.GetEIP4788Transition()
 }

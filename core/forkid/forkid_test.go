@@ -207,7 +207,9 @@ func TestCreation(t *testing.T) {
 			[]testcase{
 				{0, 0, ID{Hash: checksumToBytes(0x02bf4180), Next: 252500}},
 				{252500, 0, ID{Hash: checksumToBytes(0x50aed09f), Next: 8_784_700}},
-				{8_784_700, 0, ID{Hash: checksumToBytes(0x0a67075a), Next: 0}},
+				{8_784_700, 0, ID{Hash: checksumToBytes(0x0a67075a), Next: 13_548_000}},
+				{13_547_999, 0, ID{Hash: checksumToBytes(0x0a67075a), Next: 13_548_000}},
+				{13_548_000, 0, ID{Hash: checksumToBytes(0x351e6569), Next: 0}},
 			},
 		},
 	}
@@ -504,7 +506,7 @@ func TestGatherForks(t *testing.T) {
 		{
 			"mintme",
 			params.MintMeChainConfig,
-			[]uint64{252_500, 8_784_700},
+			[]uint64{252_500, 8_784_700, 13_548_000},
 			[]uint64{},
 		},
 	}

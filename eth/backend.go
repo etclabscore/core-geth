@@ -174,9 +174,16 @@ func New(stack *node.Node, config *ethconfig.Config) (*Ethereum, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Without --networkid or a network flag, the network id is that of the
+	// chain config, as the core-geth genesis format and the Ethereum Classic
+	// genesis format set it, and otherwise the chain id.
 	networkID := config.NetworkId
 	if networkID == 0 {
-		networkID = chainConfig.GetChainID().Uint64()
+		if n := chainConfig.GetNetworkID(); n != nil && *n != 0 {
+			networkID = *n
+		} else {
+			networkID = chainConfig.GetChainID().Uint64()
+		}
 	}
 	eth := &Ethereum{
 		config:            config,

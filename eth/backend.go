@@ -152,8 +152,17 @@ func New(stack *node.Node, config *ethconfig.Config) (*Ethereum, error) {
 	ethashConfig := config.Ethash
 	ethashConfig.NotifyFull = config.Miner.NotifyFull
 
-	if config.Genesis != nil && config.Genesis.Config != nil {
-		ethashConfig.ECIP1099Block = config.Genesis.GetEthashECIP1099Transition()
+	// The chain config is loaded before the engine, as the ECIP-1099 block of
+	// a database that was initialized from a genesis file is only in its
+	// stored config.
+	chainConfig, err := core.LoadChainConfig(chainDb, config.Genesis)
+	if err != nil {
+		return nil, err
+	}
+	// Without the genesis of a network flag, a block already set in the ethash
+	// config is kept when the stored config has none.
+	if block := ethconfig.ECIP1099Block(config.Genesis, chainConfig); block != nil || config.Genesis != nil {
+		ethashConfig.ECIP1099Block = block
 	}
 
 	cliqueConfig, err := core.LoadCliqueConfig(chainDb, config.Genesis)
@@ -170,10 +179,6 @@ func New(stack *node.Node, config *ethconfig.Config) (*Ethereum, error) {
 
 	engine := ethconfig.CreateConsensusEngine(stack, &ethashConfig, cliqueConfig, lyra2Config, config.Miner.Notify, config.Miner.Noverify, chainDb)
 
-	chainConfig, err := core.LoadChainConfig(chainDb, config.Genesis)
-	if err != nil {
-		return nil, err
-	}
 	networkID := config.NetworkId
 	if networkID == 0 {
 		networkID = chainConfig.GetChainID().Uint64()

@@ -234,6 +234,19 @@ type Config struct {
 	OverrideVerkle *uint64 `toml:",omitempty"`
 }
 
+// ECIP1099Block returns the block of ECIP-1099 for the ethash engine: that of
+// the genesis given by a network flag, when there is one, and otherwise that
+// of the chain config stored in the database.
+func ECIP1099Block(genesis *genesisT.Genesis, stored ctypes.ChainConfigurator) *uint64 {
+	if genesis != nil && genesis.Config != nil {
+		return genesis.GetEthashECIP1099Transition()
+	}
+	if stored != nil {
+		return stored.GetEthashECIP1099Transition()
+	}
+	return nil
+}
+
 // CreateConsensusEngine creates a consensus engine for the given chain configuration.
 func CreateConsensusEngine(stack *node.Node, ethashConfig *ethash.Config, cliqueConfig *ctypes.CliqueConfig, lyra2Config *lyra2.Config, notify []string, noverify bool, db ethdb.Database) consensus.Engine {
 	// If proof-of-authority is requested, set it up

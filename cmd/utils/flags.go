@@ -2531,6 +2531,11 @@ func MakeChain(ctx *cli.Context, stack *node.Node, readonly bool) (*core.BlockCh
 		gspec   = MakeGenesis(ctx)
 		chainDb = MakeChainDatabase(ctx, stack, readonly)
 	)
+	// The chain config is loaded before the engine, as in eth.New.
+	chainConfig, err := core.LoadChainConfig(chainDb, gspec)
+	if err != nil {
+		Fatalf("%v", err)
+	}
 	cliqueConfig, err := core.LoadCliqueConfig(chainDb, gspec)
 	if err != nil {
 		Fatalf("%v", err)
@@ -2538,9 +2543,7 @@ func MakeChain(ctx *cli.Context, stack *node.Node, readonly bool) (*core.BlockCh
 	ethashConfig := ethconfig.Defaults.Ethash
 
 	// ETC-specific configuration: ECIP1099 modifies the original Ethash algo, doubling the epoch size.
-	if gspec != nil && gspec.Config != nil {
-		ethashConfig.ECIP1099Block = gspec.GetEthashECIP1099Transition() // This will panic if the genesis config field is not nil.
-	}
+	ethashConfig.ECIP1099Block = ethconfig.ECIP1099Block(gspec, chainConfig)
 
 	var lyra2Config *lyra2.Config
 	if ctx.Bool(MintMeFlag.Name) {

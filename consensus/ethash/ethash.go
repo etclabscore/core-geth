@@ -576,7 +576,7 @@ type Ethash struct {
 	rand     *rand.Rand    // Properly seeded random source for nonces
 	threads  int           // Number of threads to mine on if mining
 	update   chan struct{} // Notification channel to update mining parameters
-	hashrate metrics.Meter // Meter tracking the average hashrate
+	hashrate metrics.EWMA  // One minute moving average of the local hashrate
 	remote   *remoteSealer
 
 	// The fields below are hooks for testing
@@ -610,7 +610,7 @@ func New(config Config, notify []string, noverify bool) *Ethash {
 		caches:   newlru(config.CachesInMem, newCache),
 		datasets: newlru(config.DatasetsInMem, newDataset),
 		update:   make(chan struct{}),
-		hashrate: metrics.NewMeter(),
+		hashrate: metrics.NewEWMA1(),
 	}
 	if config.PowMode == ModeShared {
 		ethash.shared = sharedEthash
@@ -799,10 +799,13 @@ func (ethash *Ethash) SetThreads(threads int) {
 // Note the returned hashrate includes local hashrate, but also includes the total
 // hashrate of all remote miner.
 func (ethash *Ethash) Hashrate() float64 {
+	// The fake and shared engines measure no hashrate and have no remote sealer.
+	if ethash.hashrate == nil {
+		return 0
+	}
 	// Short circuit if we are run the ethash in normal/test mode.
 	if ethash.config.PowMode != ModeNormal && ethash.config.PowMode != ModeTest {
-		ms := ethash.hashrate.Snapshot()
-		return ms.Rate1()
+		return ethash.hashrate.Snapshot().Rate()
 	}
 	var res = make(chan uint64, 1)
 
@@ -810,13 +813,11 @@ func (ethash *Ethash) Hashrate() float64 {
 	case ethash.remote.fetchRateCh <- res:
 	case <-ethash.remote.exitCh:
 		// Return local hashrate only if ethash is stopped.
-		ms := ethash.hashrate.Snapshot()
-		return ms.Rate1()
+		return ethash.hashrate.Snapshot().Rate()
 	}
 
 	// Gather total submitted hash rate of remote sealers.
-	ms := ethash.hashrate.Snapshot()
-	return ms.Rate1() + float64(<-res)
+	return ethash.hashrate.Snapshot().Rate() + float64(<-res)
 }
 
 // APIs implements consensus.Engine, returning the user facing RPC APIs.

@@ -24,7 +24,10 @@ import (
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/consensus"
+	"github.com/ethereum/go-ethereum/consensus/beacon"
 	"github.com/ethereum/go-ethereum/consensus/clique"
+	"github.com/ethereum/go-ethereum/consensus/ethash"
 	"github.com/ethereum/go-ethereum/core"
 	"github.com/ethereum/go-ethereum/core/rawdb"
 	"github.com/ethereum/go-ethereum/core/state"
@@ -396,4 +399,42 @@ func createMiner(t *testing.T) (*Miner, *event.TypeMux, func(skipMiner bool)) {
 		}
 	}
 	return miner, mux, cleanup
+}
+
+// TestMinerHashrate checks that the miner reports the hashrate of the PoW engine
+// also when it is wrapped in the beacon engine, as the node's always is.
+func TestMinerHashrate(t *testing.T) {
+	t.Parallel()
+	engine := ethash.NewTester(nil, false)
+	defer engine.Close()
+
+	const want = 100
+	for _, api := range engine.APIs(nil) {
+		if api.Namespace == "ethash" {
+			api.Service.(*ethash.API).SubmitHashrate(want, common.Hash{1})
+		}
+	}
+	cliqueEngine := clique.New(&ctypes.CliqueConfig{Period: 1, Epoch: 30000}, rawdb.NewMemoryDatabase())
+	tests := []struct {
+		name   string
+		engine consensus.Engine
+		want   uint64
+	}{
+		{"ethash", engine, want},
+		{"beacon/ethash", beacon.New(engine), want},
+		// The fake and shared engines report a hashrate of 0.
+		{"fake", ethash.NewFaker(), 0},
+		{"beacon/fake", beacon.New(ethash.NewFaker()), 0},
+		{"poisson", ethash.NewPoissonFaker(), 0},
+		{"beacon/poisson", beacon.New(ethash.NewPoissonFaker()), 0},
+		{"shared", ethash.NewShared(), 0},
+		{"beacon/shared", beacon.New(ethash.NewShared()), 0},
+		{"beacon/clique", beacon.New(cliqueEngine), 0},
+	}
+	for _, tt := range tests {
+		miner := &Miner{engine: tt.engine}
+		if have := miner.Hashrate(); have != tt.want {
+			t.Errorf("%s: hashrate mismatch: have %d, want %d", tt.name, have, tt.want)
+		}
+	}
 }

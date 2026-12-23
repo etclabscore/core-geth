@@ -198,14 +198,14 @@ search:
 		case <-abort:
 			// Mining terminated, update stats and abort
 			logger.Trace("Ethash nonce search aborted", "attempts", nonce-seed)
-			ethash.hashrate.Mark(attempts)
+			ethash.hashrate.Update(attempts)
 			break search
 
 		default:
 			// We don't have to update hash rate on every nonce, so update after after 2^X nonces
 			attempts++
 			if (attempts % (1 << 15)) == 0 {
-				ethash.hashrate.Mark(attempts)
+				ethash.hashrate.Update(attempts)
 				attempts = 0
 			}
 			// Compute the PoW value of this nonce
@@ -318,6 +318,7 @@ func (s *remoteSealer) loop() {
 		close(s.exitCh)
 	}()
 
+	// The hashrate EWMA assumes it is ticked every 5 seconds.
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 
@@ -361,6 +362,9 @@ func (s *remoteSealer) loop() {
 			req <- total
 
 		case <-ticker.C:
+			// Update the local hash rate.
+			s.ethash.hashrate.Tick()
+
 			// Clear stale submitted hash rate.
 			for id, rate := range s.rates {
 				if time.Since(rate.ping) > 10*time.Second {

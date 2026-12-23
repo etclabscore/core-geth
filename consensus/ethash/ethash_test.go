@@ -32,6 +32,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/metrics"
 )
 
 func verboseLogging() {
@@ -440,5 +441,35 @@ func TestClosedRemoteSealer(t *testing.T) {
 
 	if res := api.SubmitHashrate(hexutil.Uint64(100), common.HexToHash("a")); res {
 		t.Error("expect to return false when submit hashrate to a stopped ethash")
+	}
+}
+
+// TestHashrateWithoutMetrics checks that the local hashrate is measured also when
+// the metrics are disabled, as they are by default.
+func TestHashrateWithoutMetrics(t *testing.T) {
+	enabled := metrics.Enabled
+	metrics.Enabled = false
+	defer func() { metrics.Enabled = enabled }()
+
+	ethash := NewTester(nil, false)
+	defer ethash.Close()
+	ethash.SetThreads(1)
+
+	// Unreachable target: the search runs until it is stopped.
+	header := &types.Header{Number: big.NewInt(1), Difficulty: new(big.Int).Lsh(big.NewInt(1), 200)}
+	stop := make(chan struct{})
+	if err := ethash.Seal(nil, types.NewBlockWithHeader(header), make(chan *types.Block, 1), stop); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	close(stop) // stopping records the attempts made so far
+
+	// The remote sealer updates the hashrate every 5 seconds.
+	start := time.Now()
+	for ethash.Hashrate() == 0 && time.Since(start) < 30*time.Second {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if have := ethash.Hashrate(); have == 0 {
+		t.Errorf("hashrate still 0 after %v", time.Since(start))
 	}
 }

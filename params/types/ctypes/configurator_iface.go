@@ -272,6 +272,12 @@ type ProtocolSpecifier interface {
 	GetEIP4788Transition() *uint64
 	SetEIP4788Transition(n *uint64) error
 
+	// Osaka expressed as block activation numbers:
+
+	// GetEIP7939Transition implements EIP7939 - Count leading zeros (CLZ) opcode - https://eips.ethereum.org/EIPS/eip-7939
+	GetEIP7939Transition() *uint64
+	SetEIP7939Transition(n *uint64) error
+
 	// Verkle Trie
 
 	GetVerkleTransitionTime() *uint64

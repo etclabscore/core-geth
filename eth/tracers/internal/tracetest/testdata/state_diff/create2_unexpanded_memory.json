@@ -1,0 +1,99 @@
+{
+  "genesis": {
+    "number": "555752",
+    "hash": "0x920d433e1132f0466baf1dcd1d7e8c6c685418d07dd422086ec0906046b97988",
+    "nonce": "0x36c27e7a6e4ddadd",
+    "mixHash": "0xca7f722bce4111585fe21ef720a68854f6205d1fb61147831a0ecf398006e4e8",
+    "stateRoot": "0xe3aad8de0c53a6d6ec6cf8bda8e428693f8126a62ab4b7eaf537e1f912f3d0fe",
+    "miner": "0x774c398d763161f55b66a646f17edda4addad2ca",
+    "difficulty": "1837798",
+    "totalDifficulty": "462753454418",
+    "extraData": "0xd983010907846765746888676f312e31332e358664617277696e",
+    "gasLimit": "4896338",
+    "timestamp": "1577426758",
+    "alloc": {
+      "0xab00000000000000000000000000000000000000": {
+        "balance": "0x0",
+        "nonce": "1",
+        "code": "0x6000600160006000f500",
+        "storage": {}
+      },
+      "0xbc00000000000000000000000000000000000000": {
+        "balance": "0x0",
+        "nonce": "1",
+        "code": "0x",
+        "storage": {}
+      },
+      "0x774c398d763161f55b66a646f17edda4addad2ca": {
+        "balance": "0x0",
+        "nonce": "0",
+        "code": "0x",
+        "storage": {}
+      }
+    },
+    "config": {
+      "chainId": 63,
+      "eip150Block": 0,
+      "eip155Block": 0,
+      "eip158Block": 0,
+      "ethash": {},
+      "homesteadBlock": 0,
+      "byzantiumBlock": 0,
+      "constantinopleBlock": 0,
+      "petersburgBlock": 0,
+      "istanbulBlock": 0
+    }
+  },
+  "context": {
+    "number": "555752",
+    "difficulty": "1837798",
+    "timestamp": "1577426758",
+    "gasLimit": "4896338",
+    "miner": "0x774c398d763161f55b66a646f17edda4addad2ca",
+    "transactionHash": "0xf18306dcc1badc05c32be8b91d31d6fcd1c8003e71c770fd69bbf77623cbbbdc"
+  },
+  "input": {
+    "from": "0xbc00000000000000000000000000000000000000",
+    "to": "0xab00000000000000000000000000000000000000",
+    "gas": "0x3d0900",
+    "gasPrice": "0x0",
+    "value": "0x0",
+    "data": "0x"
+  },
+  "result": {
+    "0xab00000000000000000000000000000000000000": {
+      "balance": "=",
+      "code": "=",
+      "nonce": {
+        "*": {
+          "from": "0x1",
+          "to": "0x2"
+        }
+      },
+      "storage": {}
+    },
+    "0xbc00000000000000000000000000000000000000": {
+      "balance": "=",
+      "code": "=",
+      "nonce": {
+        "*": {
+          "from": "0x1",
+          "to": "0x2"
+        }
+      },
+      "storage": {}
+    },
+    "0xdab2f91d26322ba01a751dbabe19f45b2077d346": {
+      "balance": {
+        "+": "0x0"
+      },
+      "code": {
+        "+": "0x"
+      },
+      "nonce": {
+        "+": "0x1"
+      },
+      "storage": {}
+    }
+  }
+}

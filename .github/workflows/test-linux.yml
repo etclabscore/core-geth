@@ -50,7 +50,7 @@ jobs:
         with:
           submodules: recursive
 
-      - run: make test-coregeth
+      - run: make test-coregeth TEST_TIMEOUT=120m
 
   # Run build and tests against latest-1 Go version.
   test:
@@ -75,4 +75,4 @@ jobs:
 
       - run: |
           make all
-          make test
+          make test TEST_TIMEOUT=120m

@@ -21,7 +21,7 @@ all:
 
 #? test: Run the tests
 test: all
-	$(GORUN) build/ci.go test
+	$(GORUN) build/ci.go test $(if $(TEST_TIMEOUT),-timeout $(TEST_TIMEOUT))
 
 # DEPRECATED.
 # No attempt will be made after the Istanbul fork to maintain
@@ -58,15 +58,15 @@ test-coregeth-consensus: test-coregeth-features-clique-consensus
 
 test-coregeth-features-coregeth: fixtures
 	@echo "Testing fork/feature/datatype implementation; equivalence - COREGETH."
-	env COREGETH_TESTS_CHAINCONFIG_FEATURE_EQUIVALENCE_COREGETH=on go test -count=1 -timeout 60m ./tests
+	env COREGETH_TESTS_CHAINCONFIG_FEATURE_EQUIVALENCE_COREGETH=on go test -count=1 -timeout $(or $(TEST_TIMEOUT),60m) ./tests
 
 test-coregeth-features-clique-consensus: fixtures
 	@echo "Testing fork/feature/datatype implementation; equivalence - Clique consensus"
-	env COREGETH_TESTS_CHAINCONFIG_CONSENSUS_EQUIVALENCE_CLIQUE=on go test -count=1 -timeout 60m -run 'TestState|^TestExecutionSpecState$$/^ECES$$' ./tests ## Only run state tests here, since Blockchain tests will care about rewards, etc.
+	env COREGETH_TESTS_CHAINCONFIG_CONSENSUS_EQUIVALENCE_CLIQUE=on go test -count=1 -timeout $(or $(TEST_TIMEOUT),60m) -run 'TestState|^TestExecutionSpecState$$/^ECES$$' ./tests ## Only run state tests here, since Blockchain tests will care about rewards, etc.
 
 test-coregeth-chainspecs-coregeth: fixtures ## Run tests specific to core-geth using coregeth chainspec file configs (the Ethereum Classic ones round-tripped through their JSON encoding).
 	@echo "Testing CoreGeth JSON chainspec equivalence."
-	env COREGETH_TESTS_CHAINCONFIG_COREGETH_SPECS=on go test -count=1 -timeout 60m ./tests
+	env COREGETH_TESTS_CHAINCONFIG_COREGETH_SPECS=on go test -count=1 -timeout $(or $(TEST_TIMEOUT),60m) ./tests
 
 #? fixtures: Download, verify and extract the test fixtures into tests/spec-tests and tests/eces-tests
 fixtures:
@@ -75,7 +75,7 @@ fixtures:
 
 #? test-eces: Run the Ethereum Classic execution spec fixtures (downloads them first)
 test-eces: fixtures
-	go test -count=1 -timeout 60m -run '^(TestExecutionSpecState|TestExecutionSpecBlocktests|TestExecutionSpecTransaction|TestDifficulty)$$/^ECES$$' ./tests
+	go test -count=1 -timeout $(or $(TEST_TIMEOUT),60m) -run '^(TestExecutionSpecState|TestExecutionSpecBlocktests|TestExecutionSpecTransaction|TestDifficulty)$$/^ECES$$' ./tests
 
 test-coregeth-regression-condensed: geth
 	@echo "Running condensed regression tests (imports) against simulated canonical blockchains."

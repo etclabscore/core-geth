@@ -17,15 +17,15 @@ jobs:
     name: Lint
     runs-on: ubuntu-latest
     steps:
-      - name: Set up Go 1.x
-        id: go
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.25'
-
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v7
         with:
           submodules: false
+
+      - name: Set up Go 1.x
+        id: go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.25'
 
       - run: make lint
 
@@ -40,15 +40,15 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h /
 
-      - name: Set up Go 1.x
-        id: go
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.25'
-
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
+
+      - name: Set up Go 1.x
+        id: go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.25'
 
       - run: make test-coregeth TEST_TIMEOUT=120m
 
@@ -63,15 +63,15 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h /
 
-      - name: Set up Go 1.x
-        id: go
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.25'
-
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
+
+      - name: Set up Go 1.x
+        id: go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.25'
 
       - run: |
           make all

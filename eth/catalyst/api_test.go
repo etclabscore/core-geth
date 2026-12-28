@@ -459,6 +459,9 @@ func startEthService(t *testing.T, genesis *genesisT.Genesis, blocks []*types.Bl
 	if err := n.Start(); err != nil {
 		t.Fatal("can't start node:", err)
 	}
+	if err := ethservice.TxPool().Sync(); err != nil {
+		t.Fatal("failed to sync txpool before initial blockchain import:", err)
+	}
 	if _, err := ethservice.BlockChain().InsertChain(blocks); err != nil {
 		n.Close()
 		t.Fatal("can't import test blocks:", err)

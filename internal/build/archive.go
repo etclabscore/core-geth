@@ -197,7 +197,7 @@ func ExtractArchive(archive string, dest string) error {
 
 	switch {
 	case strings.HasSuffix(archive, ".tar.gz"):
-		return extractTarball(ar, dest)
+		return extractTarball(ar, dest, nil)
 	case strings.HasSuffix(archive, ".zip"):
 		return extractZip(ar, dest)
 	default:
@@ -205,8 +205,31 @@ func ExtractArchive(archive string, dest string) error {
 	}
 }
 
-// extractTarball unpacks a .tar.gz file.
-func extractTarball(ar io.Reader, dest string) error {
+// ExtractTarballPrefixes unpacks the files of a .tar.gz archive whose path
+// starts with one of the given prefixes, and skips the rest.
+func ExtractTarballPrefixes(archive string, dest string, prefixes ...string) error {
+	if !strings.HasSuffix(archive, ".tar.gz") {
+		return fmt.Errorf("unhandled archive type %s", archive)
+	}
+	ar, err := os.Open(archive)
+	if err != nil {
+		return err
+	}
+	defer ar.Close()
+
+	return extractTarball(ar, dest, func(name string) bool {
+		for _, prefix := range prefixes {
+			if strings.HasPrefix(name, prefix) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// extractTarball unpacks a .tar.gz file. If include is not nil, only the files
+// it accepts are unpacked.
+func extractTarball(ar io.Reader, dest string, include func(name string) bool) error {
 	gzr, err := gzip.NewReader(ar)
 	if err != nil {
 		return err
@@ -226,6 +249,9 @@ func extractTarball(ar io.Reader, dest string) error {
 		// We only care about regular files, directory modes
 		// and special file types are not supported.
 		if header.Typeflag == tar.TypeReg {
+			if include != nil && !include(header.Name) {
+				continue
+			}
 			armode := header.FileInfo().Mode()
 			err := extractFile(header.Name, armode, tr, dest)
 			if err != nil {

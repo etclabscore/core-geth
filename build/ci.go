@@ -378,7 +378,11 @@ func downloadSpecTestFixtures(csdb *build.ChecksumDB, cachedir string) string {
 	if err := csdb.DownloadToolFile("spec-tests", archivePath); err != nil {
 		log.Fatal(err)
 	}
-	if err := build.ExtractArchive(archivePath, executionSpecTestsDir); err != nil {
+	if err := build.ExtractTarballPrefixes(archivePath, executionSpecTestsDir,
+		"fixtures/blockchain_tests/",
+		"fixtures/state_tests/",
+		"fixtures/transaction_tests/",
+	); err != nil {
 		log.Fatal(err)
 	}
 	return filepath.Join(cachedir, base)

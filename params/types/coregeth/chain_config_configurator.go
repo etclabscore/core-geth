@@ -748,6 +748,16 @@ func (c *CoreGethChainConfig) SetEIP4788Transition(n *uint64) error {
 	return nil
 }
 
+// GetEIP7939Transition EIP7939: Count leading zeros (CLZ) opcode
+func (c *CoreGethChainConfig) GetEIP7939Transition() *uint64 {
+	return bigNewU64(c.EIP7939FBlock)
+}
+
+func (c *CoreGethChainConfig) SetEIP7939Transition(n *uint64) error {
+	c.EIP7939FBlock = setBig(c.EIP7939FBlock, n)
+	return nil
+}
+
 func (c *CoreGethChainConfig) GetMergeVirtualTransition() *uint64 {
 	return bigNewU64(c.MergeNetsplitVBlock)
 }

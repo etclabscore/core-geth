@@ -33,6 +33,11 @@ import (
 func Ecrecover(hash, sig []byte) ([]byte, error) {
 	pub, err := sigToPub(hash, sig)
 	if err != nil {
+		if infinitySig(hash, sig) {
+			b := make([]byte, 65)
+			b[0] = 4
+			return b, nil
+		}
 		return nil, err
 	}
 	bytes := pub.SerializeUncompressed()
@@ -56,6 +61,9 @@ func sigToPub(hash, sig []byte) (*btcec.PublicKey, error) {
 func SigToPub(hash, sig []byte) (*ecdsa.PublicKey, error) {
 	pub, err := sigToPub(hash, sig)
 	if err != nil {
+		if infinitySig(hash, sig) {
+			return &ecdsa.PublicKey{Curve: S256(), X: new(big.Int), Y: new(big.Int)}, nil
+		}
 		return nil, err
 	}
 	// We need to explicitly set the curve here, because we're wrapping

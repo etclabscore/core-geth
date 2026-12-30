@@ -23,6 +23,7 @@ import (
 	"crypto/ecdsa"
 	"errors"
 	"fmt"
+	"math/big"
 
 	"github.com/ethereum/go-ethereum/common/math"
 	"github.com/ethereum/go-ethereum/crypto/secp256k1"
@@ -30,11 +31,23 @@ import (
 
 // Ecrecover returns the uncompressed public key that created the given signature.
 func Ecrecover(hash, sig []byte) ([]byte, error) {
-	return secp256k1.RecoverPubkey(hash, sig)
+	pub, err := secp256k1.RecoverPubkey(hash, sig)
+	if err != nil {
+		if infinitySig(hash, sig) {
+			b := make([]byte, 65)
+			b[0] = 4
+			return b, nil
+		}
+		return nil, err
+	}
+	return pub, nil
 }
 
 // SigToPub returns the public key that created the given signature.
 func SigToPub(hash, sig []byte) (*ecdsa.PublicKey, error) {
+	if infinitySig(hash, sig) {
+		return &ecdsa.PublicKey{Curve: S256(), X: new(big.Int), Y: new(big.Int)}, nil
+	}
 	s, err := Ecrecover(hash, sig)
 	if err != nil {
 		return nil, err
